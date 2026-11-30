@@ -11,10 +11,12 @@
 ## Instalação no ambiente local do Benedito
 1. Faça backup do banco antes de atualizar.
 2. Atualize o código para a branch feat/comandas-mvp (ou integre o PR).
-3. No backend execute npm ci, npm test e npm run setup:local.
-4. Inicie backend e frontend com npm run dev em cada repositório.
-5. Faça login no painel e abra /admin/comandas.
-6. Não execute comandos destrutivos, reset de migrations ou seeds antigos.
+3. Execute npm ci e npm test no backend.
+4. Se estiver no banco local marmitaria_benedito_dev, sem DATABASE_URL e conforme o setup protegido, execute npm run setup:local.
+5. Se usar DATABASE_URL (ex.: banco remoto de desenvolvimento), o setup:local é bloqueado intencionalmente. Após confirmar a string, o nome do banco e o backup, execute apenas npx knex migrate:latest no backend. A migration de comandas insere as novas permissões RBAC para instalações existentes.
+6. Inicie backend e frontend com npm run dev em cada repositório.
+7. Faça login no painel e abra /admin/comandas.
+8. Não execute seed:run no banco existente: os seeds antigos podem apagar dados. Nunca execute reset de migrations.
 
 ## Rotas (todas autenticadas)
 - GET /comandas?status=aberta|fechada — até 100 recentes
