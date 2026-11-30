@@ -68,6 +68,12 @@ async function executarComIdempotencia(req, res, next, executar, sucesso = 200) 
 
     return res.status(sucesso).json(resultado);
   } catch (error) {
+    if (error.code === '23505' && error.constraint === 'comandas_mesa_aberta_unica') {
+      return next(new ErroComanda('Esta mesa já possui uma comanda aberta.', 409));
+    }
+    if (error.code === '23505' && error.constraint === 'mesas_nome_unico') {
+      return next(new ErroComanda('Já existe uma mesa com esta identificação.', 409));
+    }
     return next(error);
   }
 }
@@ -80,9 +86,11 @@ export async function listarComandas(req, res, next) {
     }
 
     const consulta = connection('comandas as c')
+      .leftJoin('mesas as m', 'm.id', 'c.mesa_id')
       .leftJoin('comanda_pagamentos as pg', 'pg.comanda_id', 'c.id')
       .select(
         'c.id', 'c.nome_cliente', 'c.referencia', 'c.status',
+        'c.mesa_id', 'm.nome as mesa_nome',
         'c.criado_em', 'c.fechado_em', 'pg.valor as valor_pago'
       )
       .select(totalSQL)
@@ -102,7 +110,7 @@ export async function detalharComanda(req, res, next) {
   try {
     const id = idPositivo(req.params.id);
     const comanda = await localizarComanda(connection, id);
-    const [itens, pagamento, total] = await Promise.all([
+    const [itens, pagamento, total, mesa] = await Promise.all([
       connection('comanda_itens')
         .where({ comanda_id: id })
         .whereNull('removido_em')
@@ -112,12 +120,15 @@ export async function detalharComanda(req, res, next) {
         .where('pg.comanda_id', id)
         .select('pg.valor', 'pg.metodo_pagamento_id', 'mp.nome as metodo_nome', 'pg.pago_em')
         .first(),
-      totalAtivo(connection, id)
+      totalAtivo(connection, id),
+      comanda.mesa_id
+        ? connection('mesas').where('id', comanda.mesa_id).first('nome')
+        : Promise.resolve(null)
     ]);
 
     return res.json({
       status: 'success',
-      data: { ...comanda, total: total.total, itens, pagamento: pagamento || null }
+      data: { ...comanda, mesa_nome: mesa?.nome || null, total: total.total, itens, pagamento: pagamento || null }
     });
   } catch (error) {
     return next(error);
@@ -127,10 +138,30 @@ export async function detalharComanda(req, res, next) {
 export function abrirComanda(req, res, next) {
   return executarComIdempotencia(req, res, next, async (trx) => {
     const nome_cliente = textoCurto(req.body?.nome_cliente, 'Nome do cliente', 100);
-    const referencia = textoCurto(req.body?.referencia, 'Referência', 80);
+    const referenciaInformada = textoCurto(req.body?.referencia, 'Referência', 80);
+    const mesaIdBruto = req.body?.mesa_id;
+    const mesa_id = mesaIdBruto === undefined || mesaIdBruto === null || mesaIdBruto === ''
+      ? null
+      : idPositivo(mesaIdBruto, 'Mesa');
+
+    let referencia = referenciaInformada || 'Balcão';
+    if (mesa_id !== null) {
+      const mesa = await trx('mesas')
+        .where({ id: mesa_id, ativa: true })
+        .forUpdate()
+        .first('id', 'nome');
+      if (!mesa) throw new ErroComanda('Mesa não encontrada ou inativa.', 404);
+
+      const ocupada = await trx('comandas')
+        .where({ mesa_id, status: 'aberta' })
+        .first('id');
+      if (ocupada) throw new ErroComanda('Esta mesa já possui uma comanda aberta.', 409);
+      referencia = referenciaInformada || mesa.nome;
+    }
+
     const [comanda] = await trx('comandas')
-      .insert({ nome_cliente, referencia, aberta_por: req.usuario.id })
-      .returning(['id', 'nome_cliente', 'referencia', 'status', 'criado_em']);
+      .insert({ nome_cliente, referencia, mesa_id, aberta_por: req.usuario.id })
+      .returning(['id', 'nome_cliente', 'referencia', 'mesa_id', 'status', 'criado_em']);
     return comanda;
   }, 201);
 }
@@ -249,4 +280,51 @@ export function fecharComanda(req, res, next) {
 
     return { id, status: 'fechada', total: total.total, pagamento };
   });
+}
+
+
+/**
+ * Listagem para a metade "Mesas" do painel. A ocupação é derivada
+ * das comandas abertas (não persista estado duplicado em mesas).
+ */
+export async function listarMesas(req, res, next) {
+  try {
+    const mesas = await connection('mesas as m')
+      .leftJoin('comandas as c', function () {
+        this.on('c.mesa_id', '=', 'm.id')
+          .andOn('c.status', '=', connection.raw('?', ['aberta']));
+      })
+      .where('m.ativa', true)
+      .select(
+        'm.id', 'm.nome', 'm.descricao', 'm.capacidade',
+        'c.id as comanda_aberta_id'
+      )
+      .orderByRaw("LOWER(m.nome) ASC")
+      .orderBy('m.id', 'asc');
+
+    return res.status(200).json({ status: 'success', data: mesas });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+/** Cadastro restrito e idempotente, reaproveitando o fluxo transacional. */
+export function criarMesa(req, res, next) {
+  return executarComIdempotencia(req, res, next, async (trx) => {
+    const nome = textoCurto(req.body?.nome, 'Identificação da mesa', 60);
+    if (!nome) throw new ErroComanda('A identificação da mesa é obrigatória.');
+    const descricao = textoCurto(req.body?.descricao, 'Descrição', 160);
+    const capacidadeBruta = req.body?.capacidade;
+    const capacidade = capacidadeBruta === undefined || capacidadeBruta === null || capacidadeBruta === ''
+      ? null
+      : idPositivo(capacidadeBruta, 'Capacidade');
+    if (capacidade !== null && capacidade > 100) {
+      throw new ErroComanda('A capacidade deve ser entre 1 e 100 pessoas.');
+    }
+
+    const [mesa] = await trx('mesas')
+      .insert({ nome, descricao, capacidade, criada_por: req.usuario.id })
+      .returning(['id', 'nome', 'descricao', 'capacidade', 'ativa']);
+    return mesa;
+  }, 201);
 }
