@@ -47,7 +47,7 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 const allowedOrigins = process.env.ALLOWED_ORIGINS
-    ? process.env.ALLOWED_ORIGINS.split(',')
+    ? process.env.ALLOWED_ORIGINS.split(',').map(origin => origin.trim()).filter(Boolean)
     : [];
 
 // 2. Atualização Importante no CORS
@@ -64,7 +64,7 @@ app.use(cors({
     },
     credentials: true,
     // ADICIONE ISSO: Permite que o Front envie o Token no header
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key'],
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
 }));
 
