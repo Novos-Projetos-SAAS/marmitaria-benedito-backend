@@ -44,6 +44,20 @@ async function chamada(metodo, rota, body, chave = '') {
 try {
   assert.equal((await chamada('GET', '/comandas')).status, 401);
 
+  const preflight = await fetch(base + '/comandas', {
+    method: 'OPTIONS',
+    headers: {
+      Origin: 'http://localhost:3000',
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'content-type,idempotency-key'
+    }
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'), 'http://localhost:3000');
+  assert.equal(preflight.headers.get('access-control-allow-credentials'), 'true');
+  assert.match(preflight.headers.get('access-control-allow-headers') || '', /idempotency-key/i);
+
+
   const login = await chamada('POST', '/auth/login', {
     email: process.env.SEED_ADMIN_EMAIL,
     senha: process.env.SEED_ADMIN_PASSWORD
