@@ -23,6 +23,7 @@ import MarmitasEspeciaisRoutes from './routes/MarmitasEspeciais.Routes.js'
 // Novos módulos de produtos.
 import CategoriasProdutosRoutes from './routes/CategoriaProduto.Routes.js';
 import ProdutosRoutes from './routes/Produtos.Routes.js';
+import ComandasRoutes from './routes/Comandas.Routes.js';
 
 import errorHandler from './middlewares/errorHandler.js';
 
@@ -99,6 +100,7 @@ app.use('/dashboard', DashboardRoutes)
 // Novas APIs.
 app.use('/categorias-produtos', CategoriasProdutosRoutes);
 app.use('/produtos', ProdutosRoutes);
+app.use('/comandas', ComandasRoutes);
 app.use('/keep-alive', KeepAliveRoutes);
 app.use('/configuracoes', DadosEmpresaRoutes);
 app.use('/qz', QzRoutes);
