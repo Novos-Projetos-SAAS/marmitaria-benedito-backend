@@ -66,20 +66,57 @@ try {
   assert.ok(login.cookie?.startsWith('token='));
   cookie = login.cookie.split(';')[0];
 
-  const semChave = await chamada('POST', '/comandas', { referencia: 'Mesa CI' });
+  assert.equal((await chamada('GET', '/comandas/mesas')).status, 200);
+  const chaveMesa = randomUUID();
+  const mesaCriada = await chamada('POST', '/comandas/mesas', {
+    nome: 'Mesa CI', capacidade: 4, descricao: 'Mesa para teste'
+  }, chaveMesa);
+  assert.equal(mesaCriada.status, 201, JSON.stringify(mesaCriada.body));
+  const mesaId = mesaCriada.body.data.id;
+
+  const mesaRepetida = await chamada('POST', '/comandas/mesas', {
+    nome: 'Mesa CI', capacidade: 4, descricao: 'Mesa para teste'
+  }, chaveMesa);
+  assert.equal(mesaRepetida.status, 201);
+  assert.equal(mesaRepetida.body.data.id, mesaId);
+
+  const mesaDuplicada = await chamada('POST', '/comandas/mesas', { nome: 'mesa ci' }, randomUUID());
+  assert.equal(mesaDuplicada.status, 409);
+  const mesaInvalida = await chamada('POST', '/comandas/mesas', {
+    nome: 'Mesa Inválida', capacidade: 101
+  }, randomUUID());
+  assert.equal(mesaInvalida.status, 400);
+
+  const semChave = await chamada('POST', '/comandas', { mesa_id: mesaId });
   assert.equal(semChave.status, 400);
 
   const chaveAbertura = randomUUID();
-  const abertura = await chamada('POST', '/comandas', { referencia: 'Mesa CI' }, chaveAbertura);
+  const aberturaBody = { mesa_id: mesaId, nome_cliente: 'Cliente CI' };
+  const abertura = await chamada('POST', '/comandas', aberturaBody, chaveAbertura);
   assert.equal(abertura.status, 201, JSON.stringify(abertura.body));
+  assert.equal(abertura.body.data.referencia, 'Mesa CI');
+  assert.equal(abertura.body.data.mesa_id, mesaId);
   const id = abertura.body.data.id;
 
-  const repetida = await chamada('POST', '/comandas', { referencia: 'Mesa CI' }, chaveAbertura);
+  const repetida = await chamada('POST', '/comandas', aberturaBody, chaveAbertura);
   assert.equal(repetida.status, 201);
   assert.equal(repetida.body.data.id, id);
 
-  const conflito = await chamada('POST', '/comandas', { referencia: 'Outra Mesa' }, chaveAbertura);
+  const conflito = await chamada('POST', '/comandas', { mesa_id: mesaId, nome_cliente: 'Outro' }, chaveAbertura);
   assert.equal(conflito.status, 409);
+
+  const mesaOcupada = await chamada('POST', '/comandas', { mesa_id: mesaId }, randomUUID());
+  assert.equal(mesaOcupada.status, 409);
+  const mesasEmUso = await chamada('GET', '/comandas/mesas');
+  assert.equal(mesasEmUso.body.data.find((m) => m.id === mesaId).comanda_aberta_id, id);
+
+  const balcao1 = await chamada('POST', '/comandas', { nome_cliente: 'Balcão 1' }, randomUUID());
+  const balcao2 = await chamada('POST', '/comandas', { nome_cliente: 'Balcão 2' }, randomUUID());
+  assert.equal(balcao1.status, 201);
+  assert.equal(balcao2.status, 201);
+  assert.equal(balcao1.body.data.mesa_id, null);
+  assert.equal(balcao1.body.data.referencia, 'Balcão');
+  assert.notEqual(balcao1.body.data.id, balcao2.body.data.id);
 
   const categoria = await db('categorias_produtos').where('nome', 'Bebidas').first('id');
   assert.ok(categoria?.id);
@@ -144,7 +181,15 @@ try {
 
   const [contagem] = await db('comanda_pagamentos').where({ comanda_id: id }).count('* as total');
   assert.equal(Number(contagem.total), 1);
-  console.log('Comandas: teste integrado OK (autenticação, lançamentos, estorno, fechamento e idempotência).');
+
+  const mesasLivres = await chamada('GET', '/comandas/mesas');
+  assert.equal(mesasLivres.status, 200);
+  assert.equal(mesasLivres.body.data.find((m) => m.id === mesaId).comanda_aberta_id, null);
+  const novaOcupacao = await chamada('POST', '/comandas', { mesa_id: mesaId }, randomUUID());
+  assert.equal(novaOcupacao.status, 201, JSON.stringify(novaOcupacao.body));
+  assert.notEqual(novaOcupacao.body.data.id, id);
+
+  console.log('Comandas e mesas: API integrada OK (cadastro, ocupação única, balcão, fechamento, liberação e idempotência).');
 } finally {
   server.close();
   await db.destroy();
