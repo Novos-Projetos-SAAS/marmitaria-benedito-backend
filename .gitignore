@@ -144,3 +144,7 @@ vite.config.ts.timestamp-*
 
 
 # Chaves de segurança do Qz Tray
+*.pem
+*.key
+*.p12
+*.pfx
