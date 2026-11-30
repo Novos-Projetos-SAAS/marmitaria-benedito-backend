@@ -1,9 +1,9 @@
 name: Testes Benedito Backend
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feat/comandas-mvp]
   push:
-    branches: [feat/comandas-mvp]
+    branches: [feat/comandas-mvp, feat/relatorios-consolidados]
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -45,3 +45,5 @@ jobs:
       - run: node --check src/database/migrations/20261130000200_criar_comandas.js
       - run: npm run setup:local
       - run: node scripts/comandas.integration.mjs
+      - run: node --check src/database/migrations/20261130000400_relatorios_consolidados.js
+      - run: node scripts/relatorios.integration.mjs
