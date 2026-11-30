@@ -60,3 +60,26 @@ Para um teste em rede local, utilize o IP do computador e a mesma rede Wi-Fi; ex
 - Login com cookie HttpOnly exige revisão de SameSite/Secure se frontend e backend estiverem em sites diferentes.
 
 Em Android via IP da rede local (HTTP), crypto.randomUUID pode estar indisponível; o serviço frontend gera UUID v4 com crypto.getRandomValues como alternativa sem Math.random.
+
+
+## Mesas e balcão (extensão incremental)
+
+Migration: \`20261130000300_mesasevinculacao_comandas.js\`. Não edita migrations antigas. Cria \`mesas\`, adiciona \`comandas.mesa_id\` nullable e cria índice único parcial para impedir **mais de uma comanda aberta por mesa** (inclusive sob concorrência).
+
+Rotas protegidas:
+- GET \`/comandas/mesas\` (permissão \`comandas.listar\`): retorna mesas ativas e \`comanda_aberta_id\` quando ocupada.
+- POST \`/comandas/mesas\` (permissão \`mesas.criar\`): \`{ "nome": "Mesa 01", "capacidade": 4, "descricao": "Janela" }\`, com \`Idempotency-Key\`.
+- POST \`/comandas\`: recebe \`mesa_id\` opcional. Sem \`mesa_id\`, é atendimento **Balcão** (múltiplas comandas independentes). Com \`mesa_id\`, valida mesa ativa e impede segunda comanda aberta.
+
+O status de ocupação é derivado da comanda aberta, não é persistido separadamente. Após pagamento e fechamento, a mesa fica livre imediatamente. Mesas não podem ser criadas com nomes duplicados sem diferenciação de maiúsculas/minúsculas.
+
+Interface \`/admin/comandas\`: grid 50% Comandas / 50% Mesas em desktop, colunas empilhadas no celular. Botões “Abrir comanda” e “Adicionar mesa” abrem modais; detalhes, consumos e pagamento também abrem em modal, sem distorcer o grid principal. Inputs (42px), títulos (24px) e botões seguem o padrão do administrativo.
+
+Checklist de regressão:
+1. Cadastrar Mesa 01, verificar criação e impedimento de nome duplicado.
+2. Abrir comanda na Mesa 01; estado ocupado e seleção de mesa desabilitada em nova comanda.
+3. Tentar segunda comanda na Mesa 01: HTTP 409; permitir múltiplas comandas no Balcão.
+4. Lançar consumos, fechar com pagamento único, confirmar mesa livre e nova ocupação permitida.
+5. Conferir listagem de comandas antigas (mesa_id nulo) e ausência de alterações nos pedidos legados.
+6. Verificar layout desktop, tablet e Android; navegação por teclado e fechamento dos modais.
+7. Em banco existente com credenciais por URL, aplicar apenas migrations pendentes após backup. Não executar seeds legados destrutivos.
