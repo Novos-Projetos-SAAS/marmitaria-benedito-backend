@@ -57,6 +57,9 @@ export async function up(knex) {
   // Permissões também devem ser aplicadas ao atualizar um banco existente via
   // migrate:latest, sem precisar executar os seeds legados (potencialmente destrutivos).
   // Em instalações novas, o seed 14 as reconstitui após o bootstrap de RBAC.
+  // Em banco novo ainda não há usuários e o bootstrap deve permanecer vazio.
+  const usuarioExistente = await knex('usuarios').first('id');
+  if (usuarioExistente) {
   const permissoes = [
     { nome: 'comandas.listar', descricao: 'Consultar comandas e itens' },
     { nome: 'comandas.criar', descricao: 'Abrir uma comanda' },
@@ -85,6 +88,7 @@ export async function up(knex) {
       .insert(vinculos)
       .onConflict(['usuario_id', 'permissao_id'])
       .ignore();
+  }
   }
 }
 
