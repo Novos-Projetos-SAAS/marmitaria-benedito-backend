@@ -1,3 +1,5 @@
+import { assertInitialSeedExecution } from '../seedGuard.js';
+
 /**
  * @param { import("knex").Knex } knex
  * @returns { Promise<void> } 
@@ -6,6 +8,7 @@ import chalk from 'chalk';
 import logSymbols from 'log-symbols';
 
 export async function seed(knex) {
+    assertInitialSeedExecution(knex);
     await knex('permissoes_usuarios').del();
     await knex('permissoes').del();
 

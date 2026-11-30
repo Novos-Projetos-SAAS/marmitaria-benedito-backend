@@ -7,9 +7,10 @@
   "type": "module",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test scripts/setup-local.test.mjs",
     "dev": "nodemon src/server.js",
-    "start": "node src/server.js"
+    "start": "node src/server.js",
+    "setup:local": "node scripts/setup-local.mjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

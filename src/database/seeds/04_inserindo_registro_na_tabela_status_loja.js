@@ -1,8 +1,11 @@
+import { assertInitialSeedExecution } from '../seedGuard.js';
+
 /**
  * @param { import("knex").Knex } knex
  * @returns { Promise<void> } 
  */
 export async function seed(knex) {
+    assertInitialSeedExecution(knex);
 
     // Apagando registros existentes
     await knex('status_loja').del();

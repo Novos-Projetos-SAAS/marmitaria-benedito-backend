@@ -1,3 +1,5 @@
+import { assertInitialSeedExecution } from '../seedGuard.js';
+
 /**
  * Seed responsável por garantir a existência do usuário administrador principal.
  *
@@ -17,13 +19,20 @@ import logSymbols from 'log-symbols';
 import { hashPassword } from '../../utils/passwordUtils.js';
 
 export async function seed(knex) {
+    assertInitialSeedExecution(knex);
     // Dados do administrador inicial do ambiente de desenvolvimento.
     const ADMIN = {
-        nome: 'Nei',
-        email: 'nei@teste.com',
-        senha: process.env.SEED_ADMIN_PASSWORD || 'Senhaforte123@',
+        nome: process.env.SEED_ADMIN_NAME?.trim() || 'Administrador Benedito',
+        email: process.env.SEED_ADMIN_EMAIL?.trim(),
+        senha: process.env.SEED_ADMIN_PASSWORD,
         nivel_acesso_id: 1
     };
+    if (!ADMIN.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ADMIN.email)) {
+        throw new Error('Defina SEED_ADMIN_EMAIL com um e-mail válido.');
+    }
+    if (!ADMIN.senha || ADMIN.senha.length < 12 || Buffer.byteLength(ADMIN.senha, 'utf8') > 72) {
+        throw new Error('Defina SEED_ADMIN_PASSWORD com pelo menos 12 caracteres e no máximo 72 bytes.');
+    }
 
     // Toda a operação é atômica: se alguma etapa falhar,
     // nenhuma alteração parcial será mantida no banco.
@@ -59,7 +68,7 @@ export async function seed(knex) {
 
             console.log(
                 logSymbols.info,
-                chalk.cyan(`Administrador atualizado: ${ADMIN.email}`)
+                chalk.cyan(`Administrador atualizado`)
             );
         } else {
             // Se ainda não existir, cria o administrador já ativo e com nível de acesso 1.
@@ -77,7 +86,7 @@ export async function seed(knex) {
 
             console.log(
                 logSymbols.success,
-                chalk.green(`Administrador criado: ${ADMIN.email}`)
+                chalk.green(`Administrador criado`)
             );
         }
 
@@ -112,7 +121,7 @@ export async function seed(knex) {
         console.log(
             logSymbols.success,
             chalk.green(
-                `Acesso total garantido para ${ADMIN.email}: ${permissoes.length} permissões verificadas.`
+                `Acesso total garantido: ${permissoes.length} permissões verificadas.`
             )
         );
     });
