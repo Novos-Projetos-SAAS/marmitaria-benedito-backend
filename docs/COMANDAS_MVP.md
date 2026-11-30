@@ -44,3 +44,19 @@ As operações de escrita exigem cabeçalho Idempotency-Key único (16-128 carac
 Buffet por peso, prato do dia, pagamentos parciais, descontos, cancelamento, impressão e faturamento consolidado. O valor manual não calcula gramas. A consolidação financeira futura deverá considerar comanda_pagamentos sem contar o mesmo recebimento duas vezes.
 
 Não houve execução contra o banco PostgreSQL do usuário nesta sessão.
+
+## Network Error no navegador móvel
+
+Requisições entre origens diferentes fazem preflight CORS. O Express deve aceitar Content-Type e Idempotency-Key (corrigido em src/app.js).
+Se o frontend foi aberto no smartphone, localhost significa o próprio smartphone, não o computador que executa a API.
+Para um teste em rede local, utilize o IP do computador e a mesma rede Wi-Fi; exemplos abaixo são placeholders:
+- Frontend .env.local: NEXT_PUBLIC_API_URL=http://IP_DO_COMPUTADOR:3333
+- Backend .env: ALLOWED_ORIGINS=http://IP_DO_COMPUTADOR:3000,http://localhost:3000
+- Backend ligado na interface LAN, firewall liberando a porta 3333 apenas na rede privada.
+- Reinicie backend e frontend após alterar .env; NEXT_PUBLIC_* é exposto ao browser no build.
+- Confirme pelo smartphone que http://IP_DO_COMPUTADOR:3333/keep-alive responde; não use localhost no endereço da API do celular.
+- Se o frontend estiver em HTTPS, a API também deve ser acessível em HTTPS; HTTP é bloqueado por mixed content.
+- Em produção, configure TLS, domínio próprio e CORS restrito ao domínio do frontend; não use '*' nem exponha o backend local à internet.
+- Login com cookie HttpOnly exige revisão de SameSite/Secure se frontend e backend estiverem em sites diferentes.
+
+Em Android via IP da rede local (HTTP), crypto.randomUUID pode estar indisponível; o serviço frontend gera UUID v4 com crypto.getRandomValues como alternativa sem Math.random.
