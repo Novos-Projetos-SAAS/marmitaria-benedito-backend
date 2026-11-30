@@ -1,0 +1,205 @@
+/**
+ * Integração HTTP + PostgreSQL. INSERE DADOS SOMENTE no DB descartável do CI.
+ * Não executar em ambiente local/produção ou com DATABASE_URL.
+ */
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+
+if (
+  process.env.CI_DB_TEST !== 'true' ||
+  process.env.NODE_ENV !== 'development' ||
+  process.env.DB_HOST !== '127.0.0.1' ||
+  process.env.DB_NAME !== 'marmitaria_benedito_dev' ||
+  process.env.DATABASE_URL
+) {
+  throw new Error('Teste de relatórios exige o PostgreSQL descartável do CI.');
+}
+
+const { default: app } = await import('../src/app.js');
+const { default: db } = await import('../src/database/connection.js');
+
+const server = app.listen(0, '127.0.0.1');
+await once(server, 'listening');
+const base = 'http://127.0.0.1:' + server.address().port;
+let cookie = '';
+
+async function requisitar(metodo, rota, corpo) {
+  const response = await fetch(base + rota, {
+    method: metodo,
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: 'http://localhost:3000',
+      ...(cookie ? { Cookie: cookie } : {})
+    },
+    ...(corpo === undefined ? {} : { body: JSON.stringify(corpo) })
+  });
+  return { status: response.status, json: await response.json(),
+    cookie: response.headers.get('set-cookie') };
+}
+
+const intervalo = { data_inicio: '2020-11-15', data_fim: '2020-11-15' };
+const soma = (linhas, campo) =>
+  linhas.reduce((total, linha) => total + Math.round(Number(linha[campo]) * 100), 0) / 100;
+const quantidade = (linhas, campo) =>
+  linhas.reduce((total, linha) => total + Number(linha[campo]), 0);
+
+try {
+  assert.equal((await requisitar('GET', '/relatorios')).status, 401);
+
+  const login = await requisitar('POST', '/auth/login', {
+    email: process.env.SEED_ADMIN_EMAIL,
+    senha: process.env.SEED_ADMIN_PASSWORD
+  });
+  assert.equal(login.status, 200, JSON.stringify(login.json));
+  cookie = login.cookie?.split(';')[0];
+  assert.ok(cookie?.startsWith('token='));
+
+  const metodo = await db('metodos_pagamento').where('ativo', true).first('id');
+  const admin = await db('usuarios').where('email', process.env.SEED_ADMIN_EMAIL).first('id');
+  assert.ok(metodo?.id && admin?.id);
+
+  const dataPedido = '2020-11-15 11:00:00';
+  const pedidoBase = {
+    nome_cliente: 'Teste relatórios', telefone_cliente: '00000000000',
+    endereco_cliente: 'Endereço fictício CI', tipo_pedido: 'Remoto',
+    metodo_entrega: 'Entrega', metodo_pagamento_id: metodo.id,
+    status: 'Entregue', criado_em: dataPedido
+  };
+  const pedidos = await db('pedidos').insert([
+    { ...pedidoBase, valor_total: '100.00' },
+    { ...pedidoBase, valor_total: '25.00', metodo_entrega: 'Retirada' },
+    { ...pedidoBase, valor_total: '70.00', status: 'Cancelado' }
+  ]).returning('id');
+  assert.equal(pedidos.length, 3);
+
+  const [mesa] = await db('mesas').insert({
+    nome: 'Mesa Relatórios CI', criada_por: admin.id
+  }).returning('id');
+
+  const abertura = '2020-11-15T13:00:00-03:00';
+  const fechamento = '2020-11-15T14:00:00-03:00';
+  const [comandaMesa, comandaBalcao, comandaAberta] =
+    await db('comandas').insert([
+      {
+        nome_cliente: 'Cliente Mesa', referencia: 'Mesa CI', mesa_id: mesa.id,
+        aberta_por: admin.id, fechada_por: admin.id, status: 'fechada',
+        criado_em: abertura, fechado_em: fechamento
+      },
+      {
+        nome_cliente: 'Cliente Balcão', referencia: 'Balcão',
+        aberta_por: admin.id, fechada_por: admin.id, status: 'fechada',
+        criado_em: abertura, fechado_em: fechamento
+      },
+      {
+        nome_cliente: 'Cliente Aberto', referencia: 'Balcão',
+        aberta_por: admin.id, status: 'aberta', criado_em: abertura
+      }
+    ]).returning('id');
+
+  await db('comanda_itens').insert([
+    {
+      comanda_id: comandaMesa.id, descricao: 'Buffet', quantidade: 1,
+      preco_unitario: '40.00', subtotal: '40.00', criado_por: admin.id
+    },
+    {
+      comanda_id: comandaMesa.id, descricao: 'Item estornado', quantidade: 1,
+      preco_unitario: '7.00', subtotal: '7.00', criado_por: admin.id,
+      removido_por: admin.id, removido_em: fechamento
+    },
+    {
+      comanda_id: comandaBalcao.id, descricao: 'Bebida', quantidade: 2,
+      preco_unitario: '15.00', subtotal: '30.00', criado_por: admin.id
+    },
+    {
+      comanda_id: comandaAberta.id, descricao: 'Em aberto', quantidade: 1,
+      preco_unitario: '15.00', subtotal: '15.00', criado_por: admin.id
+    }
+  ]);
+
+  await db('comanda_pagamentos').insert([
+    { comanda_id: comandaMesa.id, metodo_pagamento_id: metodo.id,
+      valor: '40.00', recebido_por: admin.id, pago_em: fechamento },
+    { comanda_id: comandaBalcao.id, metodo_pagamento_id: metodo.id,
+      valor: '30.00', recebido_por: admin.id, pago_em: fechamento }
+  ]);
+
+  const catalogo = await requisitar('GET', '/relatorios');
+  assert.equal(catalogo.status, 200, JSON.stringify(catalogo.json));
+  const itens = catalogo.json.data;
+  const buscar = (funcao) => {
+    const relatorio = itens.find((item) => item.funcao_db === funcao);
+    assert.ok(relatorio, 'Relatório ausente: ' + funcao);
+    return relatorio;
+  };
+  const vendas = buscar('fn_rel_vendas_consolidadas');
+  const historico = buscar('fn_rel_historico_comandas');
+  const recebimentos = buscar('fn_rel_recebimentos_forma_pagamento');
+
+  const gerar = (id, filtros) =>
+    requisitar('POST', '/relatorios/' + id + '/gerar', filtros);
+
+  const v = await gerar(vendas.id, intervalo);
+  assert.equal(v.status, 200, JSON.stringify(v.json));
+  assert.equal(quantidade(v.json.data.dados, 'quantidade_vendas'), 4);
+  assert.equal(soma(v.json.data.dados, 'valor_vendas'), 195);
+  assert.equal(soma(v.json.data.dados, 'valor_recebido'), 70);
+  assert.equal(soma(v.json.data.dados, 'valor_sem_confirmacao'), 125);
+  assert.equal(v.json.data.dados.filter((x) => x.origem === 'Marmitaria').length, 2);
+  assert.equal(v.json.data.dados.filter((x) => x.origem === 'Comandas').length, 2);
+
+  const somenteMesas = await gerar(vendas.id, {
+    ...intervalo, origem: 'Comandas', atendimento: 'Mesa'
+  });
+  assert.equal(somenteMesas.status, 200);
+  assert.equal(soma(somenteMesas.json.data.dados, 'valor_vendas'), 40);
+
+  const h = await gerar(historico.id, intervalo);
+  assert.equal(h.status, 200, JSON.stringify(h.json));
+  assert.equal(h.json.data.dados.length, 3);
+  const mesaRelatorio = h.json.data.dados.find((x) => x.numero === comandaMesa.id);
+  assert.equal(Number(mesaRelatorio.valor_comanda), 40);
+  assert.equal(Number(mesaRelatorio.valor_recebido), 40);
+  assert.equal(Number(mesaRelatorio.itens_estornados), 1);
+  const aberta = h.json.data.dados.find((x) => x.numero === comandaAberta.id);
+  assert.equal(aberta.situacao, 'aberta');
+  assert.equal(Number(aberta.valor_comanda), 15);
+  assert.equal(Number(aberta.valor_recebido), 0);
+  const abertas = await gerar(historico.id, { ...intervalo, situacao: 'aberta' });
+  assert.equal(abertas.status, 200);
+  assert.equal(abertas.json.data.dados.length, 1);
+
+  const p = await gerar(recebimentos.id, intervalo);
+  assert.equal(p.status, 200, JSON.stringify(p.json));
+  assert.equal(soma(p.json.data.dados, 'valor_operacoes'), 195);
+  assert.equal(soma(p.json.data.dados, 'valor_recebido'), 70);
+  const semComprovacao = await gerar(recebimentos.id, {
+    ...intervalo, situacao: 'Sem comprovação'
+  });
+  assert.equal(semComprovacao.status, 200);
+  assert.equal(soma(semComprovacao.json.data.dados, 'valor_operacoes'), 125);
+  assert.equal(soma(semComprovacao.json.data.dados, 'valor_recebido'), 0);
+  const confirmados = await gerar(recebimentos.id, { ...intervalo, situacao: 'Confirmado' });
+  assert.equal(confirmados.status, 200);
+  assert.equal(soma(confirmados.json.data.dados, 'valor_recebido'), 70);
+
+  const dataInvalida = await gerar(vendas.id, {
+    data_inicio: '2020-11-18', data_fim: '2020-11-15'
+  });
+  assert.equal(dataInvalida.status, 400);
+  const opcaoInvalida = await gerar(vendas.id, {
+    ...intervalo, origem: 'Outro'
+  });
+  assert.equal(opcaoInvalida.status, 400);
+
+  const novamente = await gerar(vendas.id, intervalo);
+  assert.equal(novamente.status, 200);
+  assert.deepEqual(novamente.json.data.dados, v.json.data.dados);
+  const pagamentos = await db('comanda_pagamentos')
+    .whereIn('comanda_id', [comandaMesa.id, comandaBalcao.id])
+    .count('* as quantidade').first();
+  assert.equal(Number(pagamentos.quantidade), 2);
+  console.log('Relatórios: CI OK (consolidado, histórico, comprovados, filtros e não duplicação).');
+} finally {
+  server.close();
+  await db.destroy();
+}
