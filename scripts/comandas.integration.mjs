@@ -87,6 +87,21 @@ try {
   }, randomUUID());
   assert.equal(mesaInvalida.status, 400);
 
+  const mesaConcorrente = await chamada('POST', '/comandas/mesas', {
+    nome: 'Mesa Concorrente'
+  }, randomUUID());
+  assert.equal(mesaConcorrente.status, 201);
+  const [abertura1, abertura2] = await Promise.all([
+    chamada('POST', '/comandas', { mesa_id: mesaConcorrente.body.data.id }, randomUUID()),
+    chamada('POST', '/comandas', { mesa_id: mesaConcorrente.body.data.id }, randomUUID())
+  ]);
+  assert.deepEqual([abertura1.status, abertura2.status].sort(), [201, 409]);
+  const ocupacoes = await db('comandas')
+    .where({ mesa_id: mesaConcorrente.body.data.id, status: 'aberta' })
+    .count('* as total')
+    .first();
+  assert.equal(Number(ocupacoes.total), 1);
+
   const semChave = await chamada('POST', '/comandas', { mesa_id: mesaId });
   assert.equal(semChave.status, 400);
 
