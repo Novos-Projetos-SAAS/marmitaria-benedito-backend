@@ -53,6 +53,39 @@ export async function up(knex) {
   await knex.raw("ALTER TABLE comandas ADD CONSTRAINT chk_comandas_status CHECK (status IN ('aberta', 'fechada'))");
   await knex.raw("ALTER TABLE comanda_itens ADD CONSTRAINT chk_comanda_itens_valores CHECK (quantidade > 0 AND preco_unitario >= 0 AND subtotal >= 0)");
   await knex.raw("ALTER TABLE comanda_pagamentos ADD CONSTRAINT chk_comanda_pagamentos_valor CHECK (valor > 0)");
+
+  // Permissões também devem ser aplicadas ao atualizar um banco existente via
+  // migrate:latest, sem precisar executar os seeds legados (potencialmente destrutivos).
+  // Em instalações novas, o seed 14 as reconstitui após o bootstrap de RBAC.
+  const permissoes = [
+    { nome: 'comandas.listar', descricao: 'Consultar comandas e itens' },
+    { nome: 'comandas.criar', descricao: 'Abrir uma comanda' },
+    { nome: 'comandas.lancar', descricao: 'Lançar produtos do catálogo na comanda' },
+    { nome: 'comandas.lancar_manual', descricao: 'Lançar valor avulso definido pelo operador' },
+    { nome: 'comandas.remover_item', descricao: 'Estornar item de comanda aberta' },
+    { nome: 'comandas.fechar', descricao: 'Registrar pagamento e fechar comanda' }
+  ];
+  await knex('permissoes').insert(permissoes).onConflict('nome').merge(['descricao']);
+
+  const permissoesBanco = await knex('permissoes')
+    .whereIn('nome', permissoes.map((p) => p.nome))
+    .select('id');
+  const admins = await knex('usuarios as u')
+    .join('niveis_acesso as n', 'n.id', 'u.nivel_acesso_id')
+    .where('n.nome', 'admin')
+    .where('u.ativo', true)
+    .whereNull('u.deletado_em')
+    .select('u.id');
+  const vinculos = admins.flatMap((a) => permissoesBanco.map((p) => ({
+    usuario_id: a.id,
+    permissao_id: p.id
+  })));
+  if (vinculos.length) {
+    await knex('permissoes_usuarios')
+      .insert(vinculos)
+      .onConflict(['usuario_id', 'permissao_id'])
+      .ignore();
+  }
 }
 
 export async function down(knex) {
