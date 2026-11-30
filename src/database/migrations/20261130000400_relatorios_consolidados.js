@@ -142,7 +142,7 @@ LANGUAGE sql STABLE AS $$
     AND (COALESCE(filtros->>'situacao', 'todos') = 'todos'
          OR v.situacao_recebimento = filtros->>'situacao')
   GROUP BY v.origem, v.atendimento, v.metodo_pagamento, v.situacao_recebimento
-  ORDER BY v.origem ASC, valor_recebido DESC, valor_operacoes DESC,
+  ORDER BY v.origem ASC, SUM(v.valor_recebido) DESC, SUM(v.valor_operacao) DESC,
            v.metodo_pagamento, v.atendimento;
 $$;`);
 
