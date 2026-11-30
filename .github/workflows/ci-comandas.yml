@@ -1,0 +1,19 @@
+name: Testes Benedito Backend
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [feat/comandas-mvp]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: node --check src/controllers/Comandas.Controller.js
+      - run: node --check src/database/migrations/20261130000200_criar_comandas.js
