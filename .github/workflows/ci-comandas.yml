@@ -7,6 +7,32 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: marmitaria_benedito_dev
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd 'pg_isready -U postgres'
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      NODE_ENV: development
+      DB_HOST: 127.0.0.1
+      DB_PORT: '5432'
+      DB_NAME: marmitaria_benedito_dev
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      JWT_SECRET: ci-only-random-independent-key-32-bytes-minimum
+      SEED_ADMIN_EMAIL: ci-admin@example.invalid
+      SEED_ADMIN_PASSWORD: ci-only-admin-password-1234
+      ALLOWED_ORIGINS: http://localhost:3000
+      CI_DB_TEST: 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,3 +43,5 @@ jobs:
       - run: npm test
       - run: node --check src/controllers/Comandas.Controller.js
       - run: node --check src/database/migrations/20261130000200_criar_comandas.js
+      - run: npm run setup:local
+      - run: node scripts/comandas.integration.mjs
