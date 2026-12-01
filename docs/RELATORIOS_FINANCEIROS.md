@@ -49,7 +49,7 @@ A integração na `main` e o deploy permanecem pendentes.
 ## Revisão dos históricos e do faturamento geral
 
 - **Histórico de Comandas:** apresenta somente Comanda, Abertura, Fechamento, Cliente, Situação, Itens ativos, Itens estornados, Recebido (R$) e Forma de pagamento. Preserva filtro de período, situação e atendimento, mas não retorna colunas extras.
-- **Historia de vendas geral:** novo nome do relatório originalmente cadastrado como Vendas Consolidadas. Mantém agrupamento por data, origem, atendimento, quantidade e total vendido.
+- **Histórico de vendas geral:** novo nome do relatório originalmente cadastrado como Vendas Consolidadas. Mantém agrupamento por data, origem, atendimento, quantidade e total vendido.
 - **Histórico de Marmitas:** novo nome do histórico antigo dos pedidos da marmitaria. Os pedidos podem conter marmitas, marmitas especiais e produtos; não inclui comandas.
 - **Faturamento por Período:** passa a usar a view consolidada para somar os valores dos pedidos da marmitaria e comandas fechadas. O total do pedido já inclui seus produtos; os subtotais de `itens_pedido` não são somados novamente. O campo de quantidade representa **vendas** (pedidos válidos + comandas fechadas), e o ticket médio é calculado sobre essas operações.
 - O filtro específico de status de pedido foi retirado do Faturamento por Período, porque excluiria indevidamente vendas de comandas que não têm os mesmos status. Permanecem filtros por período.
@@ -61,3 +61,7 @@ A integração na `main` e o deploy permanecem pendentes.
 Teste de conciliação no CI: dois pedidos válidos (R$ 100 e R$ 25, um com produto lançado em `itens_pedido`), duas comandas fechadas (R$ 40 e R$ 30), cancelado de R$ 70 e comanda aberta de R$ 15. **Faturamento = R$ 195; quatro vendas; ticket médio R$ 48,75.** Somar o produto ao valor do pedido novamente reprovaria esse teste.
 
 A integração continua pendente de homologação no banco e navegador de desenvolvimento do usuário.
+
+## Revisão de texto do catálogo
+
+A migration `20261201000300_ajustar_textos_relatorios.js` atualiza o título **Histórico de vendas geral** e retira o nome próprio do estabelecimento das descrições de Histórico de vendas geral e Faturamento por Período. Em banco recém-inicializado, o seed aditivo `17_ajustar_textos_relatorios.js` reaplica a mesma apresentação após o cadastro legado. Não modificar nem reexecutar seeds históricos em bancos existentes.
