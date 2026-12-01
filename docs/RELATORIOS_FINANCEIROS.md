@@ -1,58 +1,47 @@
-# Benedito — Relatórios financeiros integrados
+# Benedito — Relatórios integrados
 
-## Escopo
+## Entregas
 
-Novos relatórios do catálogo existente `/admin/relatorios`:
+Os relatórios continuam no catálogo de `/admin/relatorios`, com exportação para PDF, impressão, filtros por data e permissões do módulo:
 
-1. **Vendas Consolidadas** — valores operacionais por data, origem (Marmitaria/Comandas) e canal (Delivery, Retirada, Presencial, Mesa, Balcão). Agrupa somente pedidos válidos e comandas **fechadas com pagamento registrado**.
-2. **Histórico de Comandas** — abertas e fechadas, com atendimento, totais, itens estornados e pagamento quando registrado. O período é pela **data de abertura**.
-3. **Recebimentos por Forma de Pagamento** — comparação por origem, canal e método selecionado/registrado, distinguindo valores com confirmação no sistema.
+1. **Vendas Consolidadas:** valores de pedidos válidos da marmitaria e comandas fechadas, separados por origem, atendimento e dia. Colunas: data, origem, atendimento, quantidade e total vendido.
+2. **Histórico de Comandas:** comandas abertas/fechadas, mesa ou balcão, cliente, itens ativos e estornados, valor dos itens, valor do pagamento registrado, método e datas. Filtro de período pela **data de abertura**.
+3. **Recebimentos por Forma de Pagamento:** totais das vendas agrupados por método associado à operação, atendimento e origem. Mostra quantidade de operações e valor total por método. Filtros de período e origem.
 
-### Conceitos financeiros que NÃO podem ser confundidos
+Os dois relatórios consolidados usam o método informado no pedido ou registrado no fechamento de uma comanda. **Esses totais representam a movimentação comercial agrupada por método**, não substituem uma conciliação bancária, fiscal ou de operadora.
 
-- Pedido da marmitaria: `pedidos.valor_total` representa **venda registrada**. `metodo_pagamento_id` é o método **selecionado**, não prova de pagamento; `valor_recebido = 0` e a situação é **Sem comprovação** (não significa inadimplência).
-- Comanda: o recebimento é registrado em `comanda_pagamentos` durante o fechamento transacional. `valor_recebido = pg.valor`; situação **Confirmado**.
-- Comanda aberta: o valor dos itens não está em `vw_benedito_movimentacao_vendas`, apenas no Histórico de Comandas. Não representa venda fechada/recebimento.
-- Pedidos cancelados ou excluídos logicamente não entram no consolidado.
-- O total de vendas **não** deve ser somado novamente ao total recebido: recebido é um subconjunto das vendas.
-- Uma mesma venda lançada manualmente em `pedidos` **e** em `comandas` não tem vínculo para detecção de duplicação entre módulos. O operador não deve registrar a mesma venda em ambos.
-- Valores de vendas na marmitaria são filtrados pela data de `pedidos.criado_em`. Comandas entram pela data de `comanda_pagamentos.pago_em` no fuso `America/Sao_Paulo`. O Histórico de Comandas usa `comandas.criado_em` no mesmo fuso. Totais entre relatórios com critérios de data diferentes não são necessariamente idênticos.
-- As nomenclaturas são gerenciais/operacionais. O módulo não substitui conciliação com adquirentes, Pix ou caixa fiscal.
+## Regras de cálculo
 
-### Arquitetura
+- Marmitaria: `pedidos.valor_total`, apenas pedidos não cancelados e não excluídos logicamente, pela data `pedidos.criado_em`.
+- Comandas: `comanda_pagamentos.valor`, apenas comandas fechadas, pela data local de `comanda_pagamentos.pago_em` (fuso America/Sao_Paulo). Uma operação por comanda fechada.
+- Comandas abertas: aparecem somente no Histórico de Comandas, com itens e valores de consumo; não são somadas em Vendas Consolidadas ou Recebimentos por Forma de Pagamento.
+- Os itens estornados não entram no valor da comanda; sua quantidade permanece visível no histórico.
+- Pedidos cancelados e excluídos logicamente não entram no consolidado.
+- Uma venda inserida manualmente **em ambos os módulos** não pode ser deduplicada sem uma referência cruzada; registrar uma operação comercial em apenas um fluxo.
+- Os três relatórios usam critérios de datas explícitos, que podem gerar resultados diferentes para uma comanda aberta em um dia e fechada em outro.
+- Cada valor de venda é agregado uma vez por operação, sem somar valores de linhas de itens novamente.
 
-Migration `20261130000400_relatorios_consolidados.js` (NOVA, aditiva):
-- `vw_benedito_movimentacao_vendas`: uma linha por pedido elegível ou por comanda fechada com pagamento (chave única de pagamento por comanda).
-- Funções `fn_rel_vendas_consolidadas`, `fn_rel_historico_comandas` e `fn_rel_recebimentos_forma_pagamento`, todas com filtros JSON por período.
-- Três novas entradas na tabela `catalogo_relatorios`, mantendo entradas/funções anteriores intocadas.
-- Não modifica `pedidos`, `comandas`, `comanda_pagamentos` ou migrações históricas.
+## Evolução segura
 
-Protegido pelos controles existentes `relatorios.visualizar` e `relatorios.gerar`; filtros novos são validados no backend. Limite de **366 dias por consulta**, inclusive; datas válidas obrigatórias.
+- `20261130000400_relatorios_consolidados.js`: migration inicial já versionada.
+- `20261201000100_simplificar_relatorios_financeiros.js`: migration corretiva aditiva. Substitui a view, as funções de consolidação por dia e por método e atualiza as configurações dos relatórios existentes. A função do Histórico de Comandas é preservada.
+- As migrations históricas não são reescritas para manter a integridade de bancos que já as executaram. Após `migrate:latest`, o comportamento do catálogo corresponde à versão atual.
+- O backend valida período (até 366 dias) e filtros disponíveis; as permissões existentes `relatorios.visualizar` e `relatorios.gerar` continuam válidas.
+- O frontend preserva os componentes de relatórios; PDF e Excel reconhecem colunas monetárias atuais. O botão Excel continua desabilitado, como no sistema legado.
 
-Frontend:
-- Modal de filtros propõe o **mês corrente** como padrão só para os novos relatórios e exige período válido.
-- Exportação PDF/Excel reconhece as novas colunas de valores em reais.
-- Funcionalidades existentes de pesquisa, PDF e impressão preservadas. Botão Excel permanece desabilitado como no legado.
+## Homologação em desenvolvimento
 
-## Como homologar
+1. Faça backup e confirme que o banco de desenvolvimento pertence ao Benedito.
+2. Atualize frontend e backend para `feat/relatorios-consolidados`.
+3. No backend execute `npm ci` e `npm test`; depois de revisar as migrations pendentes, execute **somente** `npx knex migrate:latest`. Não rode seeds antigos ou comandos de rollback.
+4. Inicie backend e frontend. Acesse `/admin/relatorios` com usuário autorizado.
+5. Gere os três relatórios para o mesmo período e confira os filtros por origem e atendimento.
+6. Verifique que a marmitaria e as comandas aparecem separadas, com soma consistente, sem pedidos cancelados ou comandas abertas no consolidado.
+7. Confira o relatório por método e o histórico de comandas, incluindo estornos e pagamentos.
+8. Teste exportação PDF, impressão, usuário sem permissão, os relatórios antigos e a dashboard.
 
-1. Verifique backup recente do **banco de desenvolvimento** e as credenciais corretas, sem expor senha.
-2. Atualize backend **e** frontend para `feat/relatorios-consolidados` (depende da branch `feat/comandas-mvp`). Não aplicar no banco de produção.
-3. No backend execute `npm ci`, `npm test`. Em banco existente execute somente `npx knex migrate:latest` após revisão. **Não execute `seed:run` nem `migrate:rollback`**.
-4. Reinicie backend/frontend; abra `/admin/relatorios` com usuário autorizado.
-5. Gere os três relatórios para mesmo período; teste origem Marmitaria, Comandas, Mesa, Balcão, status de comanda e status de comprovação.
-6. Compare manualmente com os valores de pedidos, comandas e pagamentos; valide exclusões e cancelamentos; teste PDF e impressão.
-7. Confira que os 11 relatórios anteriores e a dashboard continuam operando.
-8. Teste usuário sem `relatorios.gerar` (HTTP 403). O relatório de comandas exibe nomes de clientes; conceda acesso apenas a quem precise.
+## Validação automatizada
 
-## Teste automatizado
+O CI usa PostgreSQL 16 descartável e testa montagem da estrutura, geração autenticada dos três relatórios, exclusão de cancelados, listagem de comandas abertas, estornos, filtros, distribuição por método e ausência de duplicação. Valores fictícios: pedidos de R$ 100 e R$ 25, comandas fechadas de R$ 40 e R$ 30, total R$ 195 em quatro operações. O teste não utiliza o PostgreSQL do usuário.
 
-No CI, `npm test` valida períodos e filtros; `scripts/relatorios.integration.mjs` cria registros *exclusivamente no PostgreSQL efêmero do GitHub Actions* (bloqueia outros ambientes) e verifica:
-- Pedido de 100 e 25, cancelado de 70, comanda Mesa de 40 e Balcão de 30 e comanda aberta de 15.
-- Vendas consolidadas: 195; confirmado: 70; sem comprovação: 125; **4 operações**.
-- Histórico: abertas/fechadas, itens estornados (excluídos do valor) e recebimentos corretos.
-- Recebimentos por forma: apenas 70 confirmados, pedidos sem comprovação separados.
-- Repetir consulta não cria novo pagamento ou altera valores.
-- Filtros de período invertido/opções inválidas retornam HTTP 400.
-
-Não foi executado no PostgreSQL real do usuário. PRs e branches não alteram `main`.
+A integração na `main` e o deploy permanecem pendentes.
