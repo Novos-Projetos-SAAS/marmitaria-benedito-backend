@@ -8,8 +8,7 @@ const OPCOES = {
     atendimento: ['todos', 'Mesa', 'Balcão']
   },
   fn_rel_recebimentos_forma_pagamento: {
-    origem: ['todos', 'Marmitaria', 'Comandas'],
-    situacao: ['todos', 'Confirmado', 'Sem comprovação']
+    origem: ['todos', 'Marmitaria', 'Comandas']
   }
 };
 
