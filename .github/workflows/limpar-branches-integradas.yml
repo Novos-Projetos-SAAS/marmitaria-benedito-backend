@@ -1,0 +1,50 @@
+name: Excluir branches já integradas
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/limpar-branches-integradas.yml']
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: write
+
+jobs:
+  excluir-integradas:
+    if: github.event_name == 'push' || github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Excluir apenas refs incorporadas à main
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.ref }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_HEAD: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          if [[ "$EVENT_NAME" == 'push' ]]; then
+            # Limpeza única dos dois PRs existentes e deste PR de manutenção.
+            branches=('feat/comandas-mvp' 'feat/relatorios-consolidados' 'chore/limpeza-branches-mergeadas')
+          else
+            [[ "$PR_BASE" == 'main' && "$PR_HEAD_REPO" == "$repo" ]] || exit 0
+            [[ "$PR_HEAD" != 'chore/limpeza-branches-mergeadas' ]] || exit 0
+            [[ "$PR_HEAD" =~ ^(feat|fix|chore)/[A-Za-z0-9_-]+([/-][A-Za-z0-9_-]+)*$ ]] || exit 0
+            branches=("$PR_HEAD")
+          fi
+          for branch in "${branches[@]}"; do
+            if ! gh api "repos/$repo/git/ref/heads/$branch" --silent 2>/dev/null; then
+              echo "Ref inexistente: $branch"
+              continue
+            fi
+            ahead=$(gh api "repos/$repo/compare/main...$branch" --jq '.ahead_by')
+            if [[ "$ahead" != '0' ]]; then
+              echo "Preservada a branch não integrada: $branch ($ahead commits à frente)."
+              continue
+            fi
+            gh api -X DELETE "repos/$repo/git/refs/heads/$branch"
+            echo "Excluída a branch já integrada: $branch"
+          done
