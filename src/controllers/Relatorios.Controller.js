@@ -1,5 +1,6 @@
 import connection from "../database/connection.js";
 import { lancarErro } from "../utils/errorUtils.js";
+import { validarFiltrosRelatorios } from "../utils/validarFiltrosRelatorios.js";
 
 export const listarCatalogoRelatorios = async (req, res, next) => {
     try {
@@ -8,7 +9,9 @@ export const listarCatalogoRelatorios = async (req, res, next) => {
             .orderByRaw(`
                 CASE funcao_db
                     WHEN 'fn_rel_faturamento_periodo' THEN 10
+                    WHEN 'fn_rel_vendas_consolidadas' THEN 11
                     WHEN 'fn_rel_historico_vendas' THEN 20
+                    WHEN 'fn_rel_historico_comandas' THEN 21
                     WHEN 'fn_rel_saida_alimentos' THEN 30
                     WHEN 'fn_rel_vendas_tamanho' THEN 40
                     WHEN 'fn_rel_vendas_marmitas_especiais' THEN 41
@@ -18,6 +21,7 @@ export const listarCatalogoRelatorios = async (req, res, next) => {
                     WHEN 'fn_rel_listagem_tamanhos' THEN 80
                     WHEN 'fn_rel_listagem_marmitas_especiais' THEN 81
                     WHEN 'fn_rel_listagem_pagamentos' THEN 90
+                    WHEN 'fn_rel_recebimentos_forma_pagamento' THEN 12
                     ELSE 999
                 END ASC,
                 id ASC
@@ -60,7 +64,8 @@ export const gerarRelatorio = async (req, res, next) => {
             return next(lancarErro('Relatório não encontrado ou inativo.', 404));
         }
 
-        const filtrosJson = JSON.stringify(filtros || {});
+        const filtrosValidados = validarFiltrosRelatorios(relatorio.funcao_db, filtros);
+        const filtrosJson = JSON.stringify(filtrosValidados);
 
         const resultado = await connection.raw(
             `SELECT * FROM ${relatorio.funcao_db}(?)`,
@@ -77,7 +82,7 @@ export const gerarRelatorio = async (req, res, next) => {
             payload: JSON.stringify({
                 relatorio_id: id,
                 nome_relatorio: relatorio.nome,
-                filtros_utilizados: filtros
+                filtros_utilizados: filtrosValidados
             })
         });
 
