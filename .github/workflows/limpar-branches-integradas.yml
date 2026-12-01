@@ -40,6 +40,12 @@ jobs:
               echo "Ref inexistente: $branch"
               continue
             fi
+            # Não remover se outro PR aberto ainda usa essa branch como base.
+            dependentes=$(gh api "repos/$repo/pulls?state=open&base=$branch&per_page=100" --jq 'length')
+            if [[ "$dependentes" != '0' ]]; then
+              echo "Preservada a branch usada por PRs abertos: $branch"
+              continue
+            fi
             ahead=$(gh api "repos/$repo/compare/main...$branch" --jq '.ahead_by')
             if [[ "$ahead" != '0' ]]; then
               echo "Preservada a branch não integrada: $branch ($ahead commits à frente)."
