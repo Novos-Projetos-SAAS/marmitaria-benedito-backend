@@ -118,8 +118,10 @@ export async function up(knex) {
     const atualizadas = await knex('catalogo_relatorios')
       .where({ funcao_db })
       .update(atualizacao);
-    if (!atualizadas) {
-      throw new Error('Relatório ausente no catálogo: ' + funcao_db);
+    // Em banco novo, relatórios legados são cadastrados somente nos seeds.
+    // O seed 16 aplica os ajustes finais após essa etapa.
+    if (!atualizadas && !['fn_rel_faturamento_periodo', 'fn_rel_historico_vendas'].includes(funcao_db)) {
+      throw new Error('Relatório integrado ausente no catálogo: ' + funcao_db);
     }
   }
 }
