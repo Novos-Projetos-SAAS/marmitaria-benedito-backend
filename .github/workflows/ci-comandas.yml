@@ -46,4 +46,5 @@ jobs:
       - run: npm run setup:local
       - run: node scripts/comandas.integration.mjs
       - run: node --check src/database/migrations/20261130000400_relatorios_consolidados.js
+      - run: node --check src/database/migrations/20261201000100_simplificar_relatorios_financeiros.js
       - run: node scripts/relatorios.integration.mjs
