@@ -142,8 +142,10 @@ try {
   assert.equal(v.status, 200, JSON.stringify(v.json));
   assert.equal(quantidade(v.json.data.dados, 'quantidade_vendas'), 4);
   assert.equal(soma(v.json.data.dados, 'valor_vendas'), 195);
-  assert.equal(soma(v.json.data.dados, 'valor_recebido'), 70);
-  assert.equal(soma(v.json.data.dados, 'valor_sem_confirmacao'), 125);
+  assert.equal(v.json.data.dados.every((item) =>
+    Object.keys(item).sort().join(',') ===
+    ['atendimento', 'data_referencia', 'origem', 'quantidade_vendas', 'valor_vendas'].sort().join(',')
+  ), true);
   assert.equal(v.json.data.dados.filter((x) => x.origem === 'Marmitaria').length, 2);
   assert.equal(v.json.data.dados.filter((x) => x.origem === 'Comandas').length, 2);
 
@@ -171,16 +173,25 @@ try {
   const p = await gerar(recebimentos.id, intervalo);
   assert.equal(p.status, 200, JSON.stringify(p.json));
   assert.equal(soma(p.json.data.dados, 'valor_operacoes'), 195);
-  assert.equal(soma(p.json.data.dados, 'valor_recebido'), 70);
-  const semComprovacao = await gerar(recebimentos.id, {
-    ...intervalo, situacao: 'Sem comprovação'
+  assert.equal(quantidade(p.json.data.dados, 'quantidade_operacoes'), 4);
+  assert.equal(p.json.data.dados.every((item) =>
+    Object.keys(item).sort().join(',') ===
+    ['atendimento', 'forma_pagamento', 'origem', 'quantidade_operacoes', 'valor_operacoes'].sort().join(',')
+  ), true);
+  const somenteMarmitaria = await gerar(recebimentos.id, {
+    ...intervalo, origem: 'Marmitaria'
   });
-  assert.equal(semComprovacao.status, 200);
-  assert.equal(soma(semComprovacao.json.data.dados, 'valor_operacoes'), 125);
-  assert.equal(soma(semComprovacao.json.data.dados, 'valor_recebido'), 0);
-  const confirmados = await gerar(recebimentos.id, { ...intervalo, situacao: 'Confirmado' });
-  assert.equal(confirmados.status, 200);
-  assert.equal(soma(confirmados.json.data.dados, 'valor_recebido'), 70);
+  assert.equal(somenteMarmitaria.status, 200);
+  assert.equal(soma(somenteMarmitaria.json.data.dados, 'valor_operacoes'), 125);
+  const somenteComandas = await gerar(recebimentos.id, {
+    ...intervalo, origem: 'Comandas'
+  });
+  assert.equal(somenteComandas.status, 200);
+  assert.equal(soma(somenteComandas.json.data.dados, 'valor_operacoes'), 70);
+  // O catálogo e as respostas finais não devem incluir a classificação removida.
+  for (const relatorio of [vendas, recebimentos]) {
+    assert.ok(!JSON.stringify(relatorio).toLowerCase().includes('comprova'));
+  }
 
   const dataInvalida = await gerar(vendas.id, {
     data_inicio: '2020-11-18', data_fim: '2020-11-15'
@@ -198,7 +209,7 @@ try {
     .whereIn('comanda_id', [comandaMesa.id, comandaBalcao.id])
     .count('* as quantidade').first();
   assert.equal(Number(pagamentos.quantidade), 2);
-  console.log('Relatórios: CI OK (consolidado, histórico, comprovados, filtros e não duplicação).');
+  console.log('Relatórios: CI OK (vendas, histórico, formas de pagamento, filtros e não duplicação).');
 } finally {
   server.close();
   await db.destroy();
