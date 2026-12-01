@@ -23,6 +23,7 @@ import MarmitasEspeciaisRoutes from './routes/MarmitasEspeciais.Routes.js'
 // Novos módulos de produtos.
 import CategoriasProdutosRoutes from './routes/CategoriaProduto.Routes.js';
 import ProdutosRoutes from './routes/Produtos.Routes.js';
+import ComandasRoutes from './routes/Comandas.Routes.js';
 
 import errorHandler from './middlewares/errorHandler.js';
 
@@ -46,7 +47,7 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 const allowedOrigins = process.env.ALLOWED_ORIGINS
-    ? process.env.ALLOWED_ORIGINS.split(',')
+    ? process.env.ALLOWED_ORIGINS.split(',').map(origin => origin.trim()).filter(Boolean)
     : [];
 
 // 2. Atualização Importante no CORS
@@ -63,7 +64,7 @@ app.use(cors({
     },
     credentials: true,
     // ADICIONE ISSO: Permite que o Front envie o Token no header
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key'],
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
 }));
 
@@ -99,6 +100,7 @@ app.use('/dashboard', DashboardRoutes)
 // Novas APIs.
 app.use('/categorias-produtos', CategoriasProdutosRoutes);
 app.use('/produtos', ProdutosRoutes);
+app.use('/comandas', ComandasRoutes);
 app.use('/keep-alive', KeepAliveRoutes);
 app.use('/configuracoes', DadosEmpresaRoutes);
 app.use('/qz', QzRoutes);

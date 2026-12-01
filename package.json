@@ -7,7 +7,7 @@
   "type": "module",
   "main": "index.js",
   "scripts": {
-    "test": "node --test scripts/setup-local.test.mjs",
+    "test": "node --test scripts/*.test.mjs",
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "setup:local": "node scripts/setup-local.mjs"
