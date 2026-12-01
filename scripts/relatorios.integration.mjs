@@ -72,6 +72,24 @@ try {
   ]).returning('id');
   assert.equal(pedidos.length, 3);
 
+  // O valor_total do pedido já contém o preço do produto; o faturamento
+  // não pode somar a linha de itens_pedido outra vez.
+  const categoriaProduto = await db('categorias_produtos')
+    .where('nome', 'Bebidas').first('id');
+  assert.ok(categoriaProduto?.id);
+  const [produto] = await db('produtos').insert({
+    categoria_produto_id: categoriaProduto.id,
+    nome: 'Produto CI Relatórios', preco: '20.00',
+    ativo: true, disponivel_hoje: true
+  }).returning('id');
+  await db('itens_pedido').insert({
+    pedido_id: pedidos[0].id,
+    produto_id: produto.id,
+    quantidade: 1,
+    preco_unitario: '20.00',
+    subtotal: '20.00'
+  });
+
   const [mesa] = await db('mesas').insert({
     nome: 'Mesa Relatórios CI', criada_por: admin.id
   }).returning('id');
@@ -134,6 +152,18 @@ try {
   const vendas = buscar('fn_rel_vendas_consolidadas');
   const historico = buscar('fn_rel_historico_comandas');
   const recebimentos = buscar('fn_rel_recebimentos_forma_pagamento');
+  const faturamento = buscar('fn_rel_faturamento_periodo');
+  const marmitas = buscar('fn_rel_historico_vendas');
+
+  assert.equal(vendas.nome, 'Historia de vendas geral');
+  assert.equal(marmitas.nome, 'Histórico de Marmitas');
+  assert.match(faturamento.descricao, /marmitas.*produtos.*comandas/i);
+  const chavesHistorico = historico.colunas_config.map((coluna) => coluna.chave);
+  assert.deepEqual(chavesHistorico, [
+    'numero', 'data_abertura', 'data_fechamento',
+    'cliente', 'situacao', 'itens_ativos', 'itens_estornados',
+    'valor_recebido', 'forma_pagamento'
+  ]);
 
   const gerar = (id, filtros) =>
     requisitar('POST', '/relatorios/' + id + '/gerar', filtros);
@@ -159,16 +189,33 @@ try {
   assert.equal(h.status, 200, JSON.stringify(h.json));
   assert.equal(h.json.data.dados.length, 3);
   const mesaRelatorio = h.json.data.dados.find((x) => x.numero === comandaMesa.id);
-  assert.equal(Number(mesaRelatorio.valor_comanda), 40);
   assert.equal(Number(mesaRelatorio.valor_recebido), 40);
+  assert.deepEqual(Object.keys(mesaRelatorio).sort(), [
+    'numero', 'data_abertura', 'data_fechamento',
+    'cliente', 'situacao', 'itens_ativos', 'itens_estornados',
+    'valor_recebido', 'forma_pagamento'
+  ].sort());
   assert.equal(Number(mesaRelatorio.itens_estornados), 1);
   const aberta = h.json.data.dados.find((x) => x.numero === comandaAberta.id);
   assert.equal(aberta.situacao, 'aberta');
-  assert.equal(Number(aberta.valor_comanda), 15);
   assert.equal(Number(aberta.valor_recebido), 0);
   const abertas = await gerar(historico.id, { ...intervalo, situacao: 'aberta' });
   assert.equal(abertas.status, 200);
   assert.equal(abertas.json.data.dados.length, 1);
+
+  const faturamentoGeral = await gerar(faturamento.id, intervalo);
+  assert.equal(faturamentoGeral.status, 200, JSON.stringify(faturamentoGeral.json));
+  assert.equal(faturamentoGeral.json.data.dados.length, 1);
+  assert.equal(soma(faturamentoGeral.json.data.dados, 'total_faturado'), 195);
+  assert.equal(quantidade(faturamentoGeral.json.data.dados, 'qtd_pedidos'), 4);
+  assert.equal(Number(faturamentoGeral.json.data.dados[0].ticket_medio), 48.75);
+  assert.equal(faturamento.colunas_config.find((coluna) => coluna.chave === 'qtd_pedidos')?.label, 'Vendas');
+  assert.ok(!faturamento.filtros_config.some((filtro) => filtro.nome === 'status'));
+
+  // Relatório de marmitas continua independente do histórico de comandas.
+  const historicoMarmitas = await gerar(marmitas.id, intervalo);
+  assert.equal(historicoMarmitas.status, 200);
+  assert.equal(historicoMarmitas.json.data.dados.length, 2);
 
   const p = await gerar(recebimentos.id, intervalo);
   assert.equal(p.status, 200, JSON.stringify(p.json));
