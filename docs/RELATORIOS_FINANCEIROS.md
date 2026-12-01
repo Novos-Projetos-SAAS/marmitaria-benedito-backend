@@ -45,3 +45,19 @@ Os dois relatórios consolidados usam o método informado no pedido ou registrad
 O CI usa PostgreSQL 16 descartável e testa montagem da estrutura, geração autenticada dos três relatórios, exclusão de cancelados, listagem de comandas abertas, estornos, filtros, distribuição por método e ausência de duplicação. Valores fictícios: pedidos de R$ 100 e R$ 25, comandas fechadas de R$ 40 e R$ 30, total R$ 195 em quatro operações. O teste não utiliza o PostgreSQL do usuário.
 
 A integração na `main` e o deploy permanecem pendentes.
+
+## Revisão dos históricos e do faturamento geral
+
+- **Histórico de Comandas:** apresenta somente Comanda, Abertura, Fechamento, Cliente, Situação, Itens ativos, Itens estornados, Recebido (R$) e Forma de pagamento. Preserva filtro de período, situação e atendimento, mas não retorna colunas extras.
+- **Historia de vendas geral:** novo nome do relatório originalmente cadastrado como Vendas Consolidadas. Mantém agrupamento por data, origem, atendimento, quantidade e total vendido.
+- **Histórico de Marmitas:** novo nome do histórico antigo dos pedidos da marmitaria. Os pedidos podem conter marmitas, marmitas especiais e produtos; não inclui comandas.
+- **Faturamento por Período:** passa a usar a view consolidada para somar os valores dos pedidos da marmitaria e comandas fechadas. O total do pedido já inclui seus produtos; os subtotais de `itens_pedido` não são somados novamente. O campo de quantidade representa **vendas** (pedidos válidos + comandas fechadas), e o ticket médio é calculado sobre essas operações.
+- O filtro específico de status de pedido foi retirado do Faturamento por Período, porque excluiria indevidamente vendas de comandas que não têm os mesmos status. Permanecem filtros por período.
+- Pedidos cancelados/excluídos logicamente e comandas ainda abertas ficam fora do faturamento consolidado.
+- Data-base: data de criação dos pedidos; data de pagamento das comandas em `America/Sao_Paulo`. Pode divergir da data de abertura da comanda.
+- **Bancos existentes:** migration nova `20261201000200_ajustar_historicos_e_faturamento_geral.js` atualiza configurações já cadastradas.
+- **Bancos recém-criados:** os relatórios legados só são cadastrados depois das migrations; o seed aditivo `16_ajustar_relatorios_benedito.js` aplica títulos e configurações após o seed histórico do catálogo. Não reexecutar seeds destrutivos em bancos existentes.
+
+Teste de conciliação no CI: dois pedidos válidos (R$ 100 e R$ 25, um com produto lançado em `itens_pedido`), duas comandas fechadas (R$ 40 e R$ 30), cancelado de R$ 70 e comanda aberta de R$ 15. **Faturamento = R$ 195; quatro vendas; ticket médio R$ 48,75.** Somar o produto ao valor do pedido novamente reprovaria esse teste.
+
+A integração continua pendente de homologação no banco e navegador de desenvolvimento do usuário.
