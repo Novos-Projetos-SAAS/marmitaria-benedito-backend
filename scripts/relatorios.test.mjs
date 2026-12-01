@@ -35,9 +35,10 @@ test('filtros só aceitam valores do catálogo', () => {
   assert.equal(historico.situacao, 'aberta');
   assert.equal(historico.atendimento, 'Mesa');
   const recebimentos = validarFiltrosRelatorios('fn_rel_recebimentos_forma_pagamento', {
-    ...dados, situacao: 'Sem comprovação'
+    ...dados, origem: 'Marmitaria'
   });
-  assert.equal(recebimentos.situacao, 'Sem comprovação');
+  assert.equal(recebimentos.origem, 'Marmitaria');
+  assert.equal(Object.hasOwn(recebimentos, 'situacao'), false);
 });
 test('validação não altera o contrato de relatórios antigos', () => {
   assert.deepEqual(validarFiltrosRelatorios('fn_rel_vendas_tamanho', {
