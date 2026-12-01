@@ -155,7 +155,10 @@ try {
   const faturamento = buscar('fn_rel_faturamento_periodo');
   const marmitas = buscar('fn_rel_historico_vendas');
 
-  assert.equal(vendas.nome, 'Historia de vendas geral');
+  assert.equal(vendas.nome, 'Histórico de vendas geral');
+  assert.equal(vendas.descricao, 'Histórico geral das vendas por período, origem e atendimento. Inclui pedidos de marmitas e produtos e comandas fechadas, sem somar os mesmos itens duas vezes.');
+  assert.equal(faturamento.descricao, 'Faturamento diário total: marmitas, marmitas especiais e produtos dos pedidos, mais comandas fechadas de mesas e balcão. Exclui pedidos cancelados e comandas abertas, sem dupla contagem.');
+  assert.ok(![vendas.descricao, faturamento.descricao].some((descricao) => /Benedito/i.test(descricao)));
   assert.equal(marmitas.nome, 'Histórico de Marmitas');
   assert.match(faturamento.descricao, /marmitas.*produtos.*comandas/i);
   const chavesHistorico = historico.colunas_config.map((coluna) => coluna.chave);
