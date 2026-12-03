@@ -123,7 +123,9 @@ try {
   const mesaOcupada = await chamada('POST', '/comandas', { mesa_id: mesaId }, randomUUID());
   assert.equal(mesaOcupada.status, 409);
   const mesasEmUso = await chamada('GET', '/comandas/mesas');
-  assert.equal(mesasEmUso.body.data.find((m) => m.id === mesaId).comanda_aberta_id, id);
+  const ocupacao = mesasEmUso.body.data.find((m) => m.id === mesaId);
+  assert.equal(ocupacao.comanda_aberta_id, id);
+  assert.equal(Number(ocupacao.total), 0);
 
   const balcao1 = await chamada('POST', '/comandas', { nome_cliente: 'Balcão 1' }, randomUUID());
   const balcao2 = await chamada('POST', '/comandas', { nome_cliente: 'Balcão 2' }, randomUUID());
@@ -160,6 +162,9 @@ try {
   let detalhe = await chamada('GET', '/comandas/' + id);
   assert.equal(detalhe.status, 200);
   assert.equal(Number(detalhe.body.data.total), 35.01);
+  const mesasComConsumo = await chamada('GET', '/comandas/mesas');
+  assert.equal(mesasComConsumo.status, 200);
+  assert.equal(Number(mesasComConsumo.body.data.find((m) => m.id === mesaId).total), 35.01);
 
   const remove = await chamada('DELETE', '/comandas/' + id + '/itens/' + avulso.body.data.id, undefined, randomUUID());
   assert.equal(remove.status, 200);
@@ -169,6 +174,8 @@ try {
   detalhe = await chamada('GET', '/comandas/' + id);
   assert.equal(Number(detalhe.body.data.total), 25);
   assert.equal(detalhe.body.data.itens.length, 1);
+  const mesasComEstorno = await chamada('GET', '/comandas/mesas');
+  assert.equal(Number(mesasComEstorno.body.data.find((m) => m.id === mesaId).total), 25);
 
   const metodo = await db('metodos_pagamento').where({ ativo: true }).first('id');
   const chaveFechamento = randomUUID();
@@ -199,7 +206,9 @@ try {
 
   const mesasLivres = await chamada('GET', '/comandas/mesas');
   assert.equal(mesasLivres.status, 200);
-  assert.equal(mesasLivres.body.data.find((m) => m.id === mesaId).comanda_aberta_id, null);
+  const mesaLivre = mesasLivres.body.data.find((m) => m.id === mesaId);
+  assert.equal(mesaLivre.comanda_aberta_id, null);
+  assert.equal(Number(mesaLivre.total), 0);
   const novaOcupacao = await chamada('POST', '/comandas', { mesa_id: mesaId }, randomUUID());
   assert.equal(novaOcupacao.status, 201, JSON.stringify(novaOcupacao.body));
   assert.notEqual(novaOcupacao.body.data.id, id);
