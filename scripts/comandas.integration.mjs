@@ -392,7 +392,70 @@ try {
     { motivo: 'Tentativa sem permissão' }, randomUUID())).status, 403);
   cookie = cookieAdmin;
 
-  console.log('Comandas e mesas: integração HTTP OK (peso, permissões, estornos, mesas e relatórios).');
+  // Paginação real: 125 novas comandas + as já abertas no fluxo.
+  // Garante que itens acima da antiga barreira de 100 são acessíveis.
+  const autor = await db('comandas')
+    .where({ id: novaOcupacao.body.data.id }).first('aberta_por');
+  await db('comandas').insert(
+    Array.from({ length: 125 }, (_, indice) => ({
+      aberta_por: autor.aberta_por,
+      nome_cliente: 'Paginação CI ' + indice,
+      referencia: 'Balcão',
+      status: 'aberta'
+    }))
+  );
+
+  const contarAbertas = await db('comandas').where({ status: 'aberta' })
+    .count('* as total').first();
+  const totalAbertas = Number(contarAbertas.total);
+  assert.ok(totalAbertas > 100);
+  const paginaInicial = await chamada('GET', '/comandas?status=aberta&page=1&per_page=20');
+  assert.equal(paginaInicial.status, 200);
+  assert.equal(paginaInicial.body.data.length, 20);
+  assert.equal(paginaInicial.body.pagination.total, totalAbertas);
+  assert.equal(paginaInicial.body.pagination.per_page, 20);
+  assert.equal(paginaInicial.body.pagination.total_pages, Math.ceil(totalAbertas / 20));
+  assert.ok(paginaInicial.body.data.every(x => x.status === 'aberta'));
+
+  const idsVisitados = new Set();
+  for (let pagina = 1; pagina <= paginaInicial.body.pagination.total_pages; pagina += 1) {
+    const resultado = await chamada('GET', '/comandas?status=aberta&page=' + pagina + '&per_page=20');
+    assert.equal(resultado.status, 200);
+    assert.equal(resultado.body.pagination.page, pagina);
+    for (const comanda of resultado.body.data) {
+      assert.ok(!idsVisitados.has(comanda.id), 'Comanda duplicada entre páginas');
+      idsVisitados.add(comanda.id);
+    }
+  }
+  assert.equal(idsVisitados.size, totalAbertas);
+
+  const cemPorPagina = await chamada('GET', '/comandas?status=aberta&page=2&per_page=100');
+  assert.equal(cemPorPagina.status, 200);
+  assert.equal(cemPorPagina.body.data.length, totalAbertas - 100);
+
+  const paginaExcedida = await chamada('GET', '/comandas?status=aberta&page=99999&per_page=20');
+  assert.equal(paginaExcedida.status, 200);
+  assert.equal(paginaExcedida.body.pagination.page,
+    paginaInicial.body.pagination.total_pages);
+  assert.ok(paginaExcedida.body.data.length > 0);
+
+  const todas = await chamada('GET', '/comandas?page=1&per_page=50');
+  assert.equal(todas.status, 200);
+  const contagemTotal = await db('comandas').count('* as total').first();
+  assert.equal(todas.body.pagination.total, Number(contagemTotal.total));
+  const canceladasPagina = await chamada('GET', '/comandas?status=cancelada&page=1&per_page=20');
+  assert.equal(canceladasPagina.status, 200);
+  assert.ok(canceladasPagina.body.data.every(x => x.status === 'cancelada'));
+
+  for (const query of [
+    'page=0', 'page=-1', 'page=1.5', 'page=abc', 'page=99999999999999999999',
+    'per_page=0', 'per_page=101', 'per_page=abc', 'status=invalida'
+  ]) {
+    const resposta = await chamada('GET', '/comandas?' + query);
+    assert.equal(resposta.status, 400, 'Filtro inválido não foi rejeitado: ' + query);
+  }
+
+  console.log('Comandas e mesas: API integrada OK (incluindo paginação sem limite histórico).');
 } finally {
   server.close();
   await db.destroy();
