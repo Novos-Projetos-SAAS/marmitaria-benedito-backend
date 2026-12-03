@@ -53,3 +53,16 @@ A comanda aceita de **1 a 10 formas de pagamento no mesmo fechamento**. Exemplo:
 - O frontend usa `SweetAlert2` já existente, em vez de `window.confirm` para estorno de itens, desativação de mesa, cancelamento e fechamento, preservando `react-hot-toast` para feedback não bloqueante.
 
 **Homologação necessária:** pagamento só em dinheiro, só Pix, combinado, método repetido, valor inválido, soma divergente, tentativa de duplo fechamento, reenvio idempotente, consulta pós-fechamento, cancelamento e relatório financeiro por método. Testes automatizados usam valores fictícios no PostgreSQL 16 do CI.
+
+## Histórico completo de comandas com paginação
+
+O endpoint `GET /comandas` mantém o formato `{ status: 'success', data: [...] }`, incluindo o metadado adicional `pagination`.
+
+- Filtros: `status=aberta|fechada|cancelada` ou sem status para **Todas**.
+- Parâmetros: `page` (inteiro positivo, padrão 1) e `per_page` (20, 50 ou 100; padrão 20).
+- Resposta: `pagination: { page, per_page, total, total_pages }`. Resultados ordenados por ID decrescente, garantindo navegação estável sem registros repetidos entre páginas de uma consulta estática.
+- A consulta filtra no banco e faz `COUNT` apenas do filtro selecionado. Não existe teto de 100 registros no histórico: o usuário pode percorrer todas as páginas ou saltar à última. Caso o número de páginas diminua, a API ajusta o número solicitado para a última página disponível.
+- Na tela, trocar o filtro de situação ou quantidade por página retorna à primeira página. Os botões de navegação não recarregam as mesas; atualizações operacionais continuam recarregando comandas e mesas.
+- Um `GET /comandas` antigo sem parâmetros permanece válido e retorna os primeiros 20 registros mais recentes, além do total e da paginação. Consumidores que precisam de mais registros devem navegar pelas páginas.
+
+A integração em PostgreSQL efêmero insere 125 comandas adicionais, percorre todas as páginas, verifica ausência de duplicação e testa parâmetros inválidos.
