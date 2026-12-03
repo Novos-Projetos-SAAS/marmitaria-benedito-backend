@@ -131,9 +131,22 @@ export async function detalharComanda(req, res, next) {
         .where({ comanda_id: id }).first('valor', 'registrado_em')
     ]);
 
+    const formas = pagamento
+      ? await connection('comanda_pagamento_formas as f')
+        .join('comanda_pagamentos as pg', 'pg.id', 'f.pagamento_id')
+        .leftJoin('metodos_pagamento as mp', 'mp.id', 'f.metodo_pagamento_id')
+        .where('pg.comanda_id', id)
+        .orderBy('f.id')
+        .select('f.metodo_pagamento_id', 'mp.nome as metodo_nome', 'f.valor')
+      : [];
+
     return res.json({
       status: 'success',
-      data: { ...comanda, mesa_nome: mesa?.nome || null, total: total.total, itens, pagamento: pagamento || null, estorno: estorno || null }
+      data: {
+        ...comanda, mesa_nome: mesa?.nome || null, total: total.total,
+        itens, pagamento: pagamento ? { ...pagamento, formas } : null,
+        estorno: estorno || null
+      }
     });
   } catch (error) {
     return next(error);
@@ -252,29 +265,68 @@ export function removerItem(req, res, next) {
 export function fecharComanda(req, res, next) {
   return executarComIdempotencia(req, res, next, async (trx) => {
     const id = idPositivo(req.params.id);
-    const metodoId = idPositivo(req.body?.metodo_pagamento_id, 'Forma de pagamento');
     const comanda = await localizarComanda(trx, id, true);
     if (comanda.status !== 'aberta') throw new ErroComanda('Comanda já fechada.', 409);
 
-    const metodo = await trx('metodos_pagamento')
-      .where({ id: metodoId, ativo: true })
-      .whereNull('deletado_em')
-      .first('id');
-    if (!metodo) throw new ErroComanda('Forma de pagamento indisponível.', 409);
+    // Mantém o formato legado, usado por clientes que só recebem em uma forma.
+    // O novo contrato permite de 1 a 10 formas, sem métodos repetidos.
+    const misturado = req.body?.pagamentos !== undefined &&
+      req.body?.metodo_pagamento_id !== undefined;
+    if (misturado) throw new ErroComanda('Informe apenas um formato de pagamento.');
 
     const total = await totalAtivo(trx, id);
     if (!total.itens || total.centavos <= 0) {
       throw new ErroComanda('Inclua itens com valor positivo antes de fechar.');
     }
 
+    const bruto = req.body?.pagamentos === undefined
+      ? [{ metodo_pagamento_id: req.body?.metodo_pagamento_id, valor: total.total }]
+      : req.body.pagamentos;
+    if (!Array.isArray(bruto) || bruto.length < 1 || bruto.length > 10) {
+      throw new ErroComanda('Informe entre 1 e 10 formas de pagamento.');
+    }
+
+    const parcelas = bruto.map((item) => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        throw new ErroComanda('Parcela de pagamento inválida.');
+      }
+      const metodo_pagamento_id = idPositivo(item.metodo_pagamento_id, 'Forma de pagamento');
+      const centavos = dinheiroEmCentavos(item.valor);
+      if (centavos <= 0) throw new ErroComanda('Cada parcela deve ter valor positivo.');
+      return { metodo_pagamento_id, centavos };
+    });
+    const ids = parcelas.map(p => p.metodo_pagamento_id);
+    if (new Set(ids).size !== ids.length) {
+      throw new ErroComanda('Não repita a mesma forma de pagamento. Some os valores em uma parcela.');
+    }
+    const idsAtivos = await trx('metodos_pagamento')
+      .whereIn('id', ids).where({ ativo: true }).whereNull('deletado_em').select('id');
+    if (idsAtivos.length !== ids.length) throw new ErroComanda('Forma de pagamento indisponível.', 409);
+
+    const somaCentavos = parcelas.reduce((soma, item) => soma + item.centavos, 0);
+    if (somaCentavos !== total.centavos) {
+      throw new ErroComanda('A soma das formas de pagamento deve ser igual a ' +
+        centavosParaDecimal(total.centavos) + '.');
+    }
+
+    // Um pagamento por comanda preserva os relatórios de faturamento legados.
+    // As formas individuais ficam na tabela filha, dentro da mesma transação.
     const [pagamento] = await trx('comanda_pagamentos')
       .insert({
         comanda_id: id,
-        metodo_pagamento_id: metodoId,
+        metodo_pagamento_id: parcelas[0].metodo_pagamento_id,
         valor: total.total,
         recebido_por: req.usuario.id
       })
       .returning(['id', 'valor', 'pago_em', 'metodo_pagamento_id']);
+
+    const formas = await trx('comanda_pagamento_formas').insert(
+      parcelas.map(p => ({
+        pagamento_id: pagamento.id,
+        metodo_pagamento_id: p.metodo_pagamento_id,
+        valor: centavosParaDecimal(p.centavos)
+      }))
+    ).returning(['metodo_pagamento_id', 'valor']);
 
     await trx('comandas')
       .where({ id })
@@ -284,10 +336,10 @@ export function fecharComanda(req, res, next) {
         fechado_em: trx.fn.now()
       });
 
-    return { id, status: 'fechada', total: total.total, pagamento };
+    return { id, status: 'fechada', total: total.total,
+      pagamento: { ...pagamento, formas } };
   });
 }
-
 
 /**
  * Listagem para a metade "Mesas" do painel. A ocupação é derivada
