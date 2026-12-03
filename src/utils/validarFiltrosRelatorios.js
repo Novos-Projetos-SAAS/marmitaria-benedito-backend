@@ -1,4 +1,5 @@
 const OPCOES = {
+  fn_rel_comandas_canceladas: {},
   fn_rel_vendas_consolidadas: {
     origem: ['todos', 'Marmitaria', 'Comandas'],
     atendimento: ['todos', 'Delivery', 'Retirada', 'Presencial', 'Mesa', 'Balcão']
