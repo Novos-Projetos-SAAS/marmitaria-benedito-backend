@@ -5,7 +5,7 @@ const OPCOES = {
     atendimento: ['todos', 'Delivery', 'Retirada', 'Presencial', 'Mesa', 'Balcão']
   },
   fn_rel_historico_comandas: {
-    situacao: ['todos', 'aberta', 'fechada'],
+    situacao: ['todos', 'aberta', 'fechada', 'cancelada'],
     atendimento: ['todos', 'Mesa', 'Balcão']
   },
   fn_rel_recebimentos_forma_pagamento: {
