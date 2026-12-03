@@ -104,6 +104,22 @@ export async function up(knex) {
       ORDER BY c.cancelada_em DESC, c.id DESC;
     $$
   `);
+  // Histórico existente também passa a admitir o novo status.
+  await knex('catalogo_relatorios')
+    .where({ funcao_db: 'fn_rel_historico_comandas' })
+    .update({
+      descricao: 'Histórico de comandas abertas, fechadas e canceladas, com itens e pagamentos líquidos.',
+      filtros_config: JSON.stringify([
+        { nome: 'data_inicio', tipo: 'date', label: 'Data inicial', obrigatorio: true },
+        { nome: 'data_fim', tipo: 'date', label: 'Data final', obrigatorio: true },
+        { nome: 'situacao', tipo: 'select', label: 'Situação',
+          opcoes: ['todos', 'aberta', 'fechada', 'cancelada'] },
+        { nome: 'atendimento', tipo: 'select', label: 'Atendimento',
+          opcoes: ['todos', 'Mesa', 'Balcão'] }
+      ]),
+      atualizado_em: knex.fn.now()
+    });
+
   const existente = await knex('catalogo_relatorios')
     .where({ funcao_db: 'fn_rel_comandas_canceladas' }).first('id');
   if (!existente) await knex('catalogo_relatorios').insert({
