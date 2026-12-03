@@ -1,7 +1,7 @@
 name: Testes Benedito Backend
 on:
   pull_request:
-    branches: [main, feat/comandas-mvp]
+    branches: [main, feat/comandas-mvp, feat/cartoes-mesas-visual]
   push:
     branches: [feat/comandas-mvp, feat/relatorios-consolidados]
 jobs:

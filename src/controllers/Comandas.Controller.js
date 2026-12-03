@@ -10,7 +10,7 @@ const totalSQL = connection.raw(
   'WHERE ci.comanda_id = c.id AND ci.removido_em IS NULL), 0) AS total'
 );
 
-async function localizarComanda(db, id, bloquear = false) {
+export async function localizarComanda(db, id, bloquear = false) {
   const consulta = db('comandas').where({ id });
   if (bloquear) consulta.forUpdate();
   const comanda = await consulta.first();
@@ -34,7 +34,7 @@ async function totalAtivo(db, comandaId) {
   };
 }
 
-async function executarComIdempotencia(req, res, next, executar, sucesso = 200) {
+export async function executarComIdempotencia(req, res, next, executar, sucesso = 200) {
   try {
     const chave = chaveRequisicao(req.get('Idempotency-Key'));
     const assinatura = assinaturaRequisicao(
@@ -71,6 +71,9 @@ async function executarComIdempotencia(req, res, next, executar, sucesso = 200) 
     if (error.code === '23505' && error.constraint === 'comandas_mesa_aberta_unica') {
       return next(new ErroComanda('Esta mesa já possui uma comanda aberta.', 409));
     }
+    if (error.code === '23505' && error.constraint === 'comandas_numero_papel_aberta_unico') {
+      return next(new ErroComanda('Esta numeração já está em uso em outra comanda aberta.', 409));
+    }
     if (error.code === '23505' && error.constraint === 'mesas_nome_unico') {
       return next(new ErroComanda('Já existe uma mesa com esta identificação.', 409));
     }
@@ -81,26 +84,58 @@ async function executarComIdempotencia(req, res, next, executar, sucesso = 200) 
 export async function listarComandas(req, res, next) {
   try {
     const status = req.query.status;
-    if (status && !['aberta', 'fechada'].includes(status)) {
+    if (status && !['aberta', 'fechada', 'cancelada'].includes(status)) {
       throw new ErroComanda('Status inválido.');
     }
+
+    const numeroPagina = req.query.page ?? '1';
+    const tamanhoPagina = req.query.per_page ?? '20';
+    const paginaSolicitada = String(numeroPagina);
+    const itensSolicitados = String(tamanhoPagina);
+    if (!/^[1-9]\d*$/.test(paginaSolicitada) ||
+        !Number.isSafeInteger(Number(paginaSolicitada))) {
+      throw new ErroComanda('Página inválida.');
+    }
+    if (!['20', '50', '100'].includes(itensSolicitados)) {
+      throw new ErroComanda('Quantidade por página inválida. Use 20, 50 ou 100.');
+    }
+
+    const porPagina = Number(itensSolicitados);
+    const totalConsulta = connection('comandas as c');
+    if (status) totalConsulta.where('c.status', status);
+    const { total: contagem } = await totalConsulta.count('c.id as total').first();
+    const total = Number(contagem);
+    const totalPaginas = Math.max(1, Math.ceil(total / porPagina));
+    // Se a última comanda da página foi fechada/cancelada, voltar à última
+    // página ainda disponível sem deixar a tela permanentemente vazia.
+    const pagina = Math.min(Number(paginaSolicitada), totalPaginas);
 
     const consulta = connection('comandas as c')
       .leftJoin('mesas as m', 'm.id', 'c.mesa_id')
       .leftJoin('comanda_pagamentos as pg', 'pg.comanda_id', 'c.id')
       .select(
-        'c.id', 'c.nome_cliente', 'c.referencia', 'c.status',
+        'c.id', 'c.nome_cliente', 'c.referencia', 'c.numero_papel', 'c.status',
         'c.mesa_id', 'm.nome as mesa_nome',
         'c.criado_em', 'c.fechado_em', 'pg.valor as valor_pago'
       )
       .select(totalSQL)
       .orderBy('c.id', 'desc')
-      .limit(100);
+      .limit(porPagina)
+      .offset((pagina - 1) * porPagina);
 
     if (status) consulta.where('c.status', status);
 
     const comandas = await consulta;
-    return res.json({ status: 'success', data: comandas });
+    return res.json({
+      status: 'success',
+      data: comandas,
+      pagination: {
+        page: pagina,
+        per_page: porPagina,
+        total,
+        total_pages: totalPaginas
+      }
+    });
   } catch (error) {
     return next(error);
   }
@@ -110,7 +145,7 @@ export async function detalharComanda(req, res, next) {
   try {
     const id = idPositivo(req.params.id);
     const comanda = await localizarComanda(connection, id);
-    const [itens, pagamento, total, mesa] = await Promise.all([
+    const [itens, pagamento, total, mesa, estorno] = await Promise.all([
       connection('comanda_itens')
         .where({ comanda_id: id })
         .whereNull('removido_em')
@@ -123,12 +158,27 @@ export async function detalharComanda(req, res, next) {
       totalAtivo(connection, id),
       comanda.mesa_id
         ? connection('mesas').where('id', comanda.mesa_id).first('nome')
-        : Promise.resolve(null)
+        : Promise.resolve(null),
+      connection('comanda_estornos')
+        .where({ comanda_id: id }).first('valor', 'registrado_em')
     ]);
+
+    const formas = pagamento
+      ? await connection('comanda_pagamento_formas as f')
+        .join('comanda_pagamentos as pg', 'pg.id', 'f.pagamento_id')
+        .leftJoin('metodos_pagamento as mp', 'mp.id', 'f.metodo_pagamento_id')
+        .where('pg.comanda_id', id)
+        .orderBy('f.id')
+        .select('f.metodo_pagamento_id', 'mp.nome as metodo_nome', 'f.valor')
+      : [];
 
     return res.json({
       status: 'success',
-      data: { ...comanda, mesa_nome: mesa?.nome || null, total: total.total, itens, pagamento: pagamento || null }
+      data: {
+        ...comanda, mesa_nome: mesa?.nome || null, total: total.total,
+        itens, pagamento: pagamento ? { ...pagamento, formas } : null,
+        estorno: estorno || null
+      }
     });
   } catch (error) {
     return next(error);
@@ -138,6 +188,7 @@ export async function detalharComanda(req, res, next) {
 export function abrirComanda(req, res, next) {
   return executarComIdempotencia(req, res, next, async (trx) => {
     const nome_cliente = textoCurto(req.body?.nome_cliente, 'Nome do cliente', 100);
+    const numero_papel = textoCurto(req.body?.numero_papel, 'Número da comanda de papel', 30);
     const referenciaInformada = textoCurto(req.body?.referencia, 'Referência', 80);
     const mesaIdBruto = req.body?.mesa_id;
     const mesa_id = mesaIdBruto === undefined || mesaIdBruto === null || mesaIdBruto === ''
@@ -160,8 +211,8 @@ export function abrirComanda(req, res, next) {
     }
 
     const [comanda] = await trx('comandas')
-      .insert({ nome_cliente, referencia, mesa_id, aberta_por: req.usuario.id })
-      .returning(['id', 'nome_cliente', 'referencia', 'mesa_id', 'status', 'criado_em']);
+      .insert({ nome_cliente, referencia, numero_papel, mesa_id, aberta_por: req.usuario.id })
+      .returning(['id', 'nome_cliente', 'referencia', 'numero_papel', 'mesa_id', 'status', 'criado_em']);
     return comanda;
   }, 201);
 }
@@ -246,29 +297,68 @@ export function removerItem(req, res, next) {
 export function fecharComanda(req, res, next) {
   return executarComIdempotencia(req, res, next, async (trx) => {
     const id = idPositivo(req.params.id);
-    const metodoId = idPositivo(req.body?.metodo_pagamento_id, 'Forma de pagamento');
     const comanda = await localizarComanda(trx, id, true);
     if (comanda.status !== 'aberta') throw new ErroComanda('Comanda já fechada.', 409);
 
-    const metodo = await trx('metodos_pagamento')
-      .where({ id: metodoId, ativo: true })
-      .whereNull('deletado_em')
-      .first('id');
-    if (!metodo) throw new ErroComanda('Forma de pagamento indisponível.', 409);
+    // Mantém o formato legado, usado por clientes que só recebem em uma forma.
+    // O novo contrato permite de 1 a 10 formas, sem métodos repetidos.
+    const misturado = req.body?.pagamentos !== undefined &&
+      req.body?.metodo_pagamento_id !== undefined;
+    if (misturado) throw new ErroComanda('Informe apenas um formato de pagamento.');
 
     const total = await totalAtivo(trx, id);
     if (!total.itens || total.centavos <= 0) {
       throw new ErroComanda('Inclua itens com valor positivo antes de fechar.');
     }
 
+    const bruto = req.body?.pagamentos === undefined
+      ? [{ metodo_pagamento_id: req.body?.metodo_pagamento_id, valor: total.total }]
+      : req.body.pagamentos;
+    if (!Array.isArray(bruto) || bruto.length < 1 || bruto.length > 10) {
+      throw new ErroComanda('Informe entre 1 e 10 formas de pagamento.');
+    }
+
+    const parcelas = bruto.map((item) => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        throw new ErroComanda('Parcela de pagamento inválida.');
+      }
+      const metodo_pagamento_id = idPositivo(item.metodo_pagamento_id, 'Forma de pagamento');
+      const centavos = dinheiroEmCentavos(item.valor);
+      if (centavos <= 0) throw new ErroComanda('Cada parcela deve ter valor positivo.');
+      return { metodo_pagamento_id, centavos };
+    });
+    const ids = parcelas.map(p => p.metodo_pagamento_id);
+    if (new Set(ids).size !== ids.length) {
+      throw new ErroComanda('Não repita a mesma forma de pagamento. Some os valores em uma parcela.');
+    }
+    const idsAtivos = await trx('metodos_pagamento')
+      .whereIn('id', ids).where({ ativo: true }).whereNull('deletado_em').select('id');
+    if (idsAtivos.length !== ids.length) throw new ErroComanda('Forma de pagamento indisponível.', 409);
+
+    const somaCentavos = parcelas.reduce((soma, item) => soma + item.centavos, 0);
+    if (somaCentavos !== total.centavos) {
+      throw new ErroComanda('A soma das formas de pagamento deve ser igual a ' +
+        centavosParaDecimal(total.centavos) + '.');
+    }
+
+    // Um pagamento por comanda preserva os relatórios de faturamento legados.
+    // As formas individuais ficam na tabela filha, dentro da mesma transação.
     const [pagamento] = await trx('comanda_pagamentos')
       .insert({
         comanda_id: id,
-        metodo_pagamento_id: metodoId,
+        metodo_pagamento_id: parcelas[0].metodo_pagamento_id,
         valor: total.total,
         recebido_por: req.usuario.id
       })
       .returning(['id', 'valor', 'pago_em', 'metodo_pagamento_id']);
+
+    const formas = await trx('comanda_pagamento_formas').insert(
+      parcelas.map(p => ({
+        pagamento_id: pagamento.id,
+        metodo_pagamento_id: p.metodo_pagamento_id,
+        valor: centavosParaDecimal(p.centavos)
+      }))
+    ).returning(['metodo_pagamento_id', 'valor']);
 
     await trx('comandas')
       .where({ id })
@@ -278,10 +368,10 @@ export function fecharComanda(req, res, next) {
         fechado_em: trx.fn.now()
       });
 
-    return { id, status: 'fechada', total: total.total, pagamento };
+    return { id, status: 'fechada', total: total.total,
+      pagamento: { ...pagamento, formas } };
   });
 }
-
 
 /**
  * Listagem para a metade "Mesas" do painel. A ocupação é derivada
