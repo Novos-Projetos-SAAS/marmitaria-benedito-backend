@@ -134,7 +134,7 @@ try {
     }
   ]);
 
-  const pagamentos = await db('comanda_pagamentos').insert([
+  const pagamentosFixtures = await db('comanda_pagamentos').insert([
     { comanda_id: comandaMesa.id, metodo_pagamento_id: metodo.id,
       valor: '40.00', recebido_por: admin.id, pago_em: fechamento },
     { comanda_id: comandaBalcao.id, metodo_pagamento_id: metodo.id,
@@ -143,7 +143,7 @@ try {
 
   // Fixtures geradas após as migrations também precisam da discriminação
   // dos métodos, tal como o endpoint de fechamento faz em produção.
-  await db('comanda_pagamento_formas').insert(pagamentos.map(pg => ({
+  await db('comanda_pagamento_formas').insert(pagamentosFixtures.map(pg => ({
     pagamento_id: pg.id, metodo_pagamento_id: metodo.id, valor: pg.valor
   })));
 
