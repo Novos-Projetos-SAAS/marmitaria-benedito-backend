@@ -12,6 +12,7 @@ export const listarCatalogoRelatorios = async (req, res, next) => {
                     WHEN 'fn_rel_vendas_consolidadas' THEN 11
                     WHEN 'fn_rel_historico_vendas' THEN 20
                     WHEN 'fn_rel_historico_comandas' THEN 21
+                    WHEN 'fn_rel_comandas_canceladas' THEN 22
                     WHEN 'fn_rel_saida_alimentos' THEN 30
                     WHEN 'fn_rel_vendas_tamanho' THEN 40
                     WHEN 'fn_rel_vendas_marmitas_especiais' THEN 41
