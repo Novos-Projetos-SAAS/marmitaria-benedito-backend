@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import jwt from 'jsonwebtoken';
 
 if (
   process.env.CI_DB_TEST !== 'true' ||
@@ -296,7 +297,22 @@ try {
   assert.equal(relatorioCanceladas.body.data.dados.some(c =>
     c.comanda === id && Number(c.valor_estornado) === 25), true);
 
-  console.log('Comandas e mesas: API integrada OK (cadastro, ocupação única, balcão, fechamento, liberação e idempotência).');
+  // Testes negativos: token assinado de perfil não admin e sem privilégios.
+  const cookieAdmin = cookie;
+  cookie = 'token=' + jwt.sign({
+    id: 987654321, nome: 'Sem privilégios CI', cargo: 'atendente'
+  }, process.env.JWT_SECRET, { expiresIn: '5m' });
+  assert.equal((await chamada('PUT', '/comandas/configuracoes/preco-kg',
+    { preco_kg: '99.99' }, randomUUID())).status, 403);
+  assert.equal((await chamada('PUT', '/comandas/mesas/' + mesaId,
+    { nome: 'Tentativa' }, randomUUID())).status, 403);
+  assert.equal((await chamada('POST', '/comandas/mesas/' + mesaId + '/desativar',
+    {}, randomUUID())).status, 403);
+  assert.equal((await chamada('POST', '/comandas/' + id + '/cancelar',
+    { motivo: 'Tentativa sem permissão' }, randomUUID())).status, 403);
+  cookie = cookieAdmin;
+
+  console.log('Comandas e mesas: integração HTTP OK (peso, permissões, estornos, mesas e relatórios).');
 } finally {
   server.close();
   await db.destroy();
