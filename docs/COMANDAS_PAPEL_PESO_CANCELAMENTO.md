@@ -38,3 +38,18 @@ As permissões são cadastradas automaticamente pela nova migration em banco com
 8. Confirmar regressão do site público, delivery, pedidos, comandas e relatórios.
 
 O CI usa PostgreSQL 16 temporário e dados fictícios. Nenhum banco real foi alterado.
+
+## Pagamentos combinados (dinheiro + Pix, cartão etc.)
+
+A comanda aceita de **1 a 10 formas de pagamento no mesmo fechamento**. Exemplo: R$ 30,00 em dinheiro + R$ 20,00 em Pix, total R$ 50,00.
+
+- Endpoint `POST /comandas/:id/fechar` recebe `{ "pagamentos": [ { "metodo_pagamento_id": 1, "valor": "30.00" }, { "metodo_pagamento_id": 2, "valor": "20.00" } ] }`, além do contrato antigo com apenas `metodo_pagamento_id`.
+- O backend valida valores positivos em centavos, métodos ativos, métodos distintos, máximo 10, soma exata, status da comanda e idempotência. Uma soma incompleta ou excedente não fecha a comanda.
+- `comanda_pagamentos` continua contendo **um registro do total da comanda**, para preservar o contrato de vendas/relatórios e evitar multiplicação de receita.
+- `comanda_pagamento_formas` detalha as parcelas em relação 1:N, com métodos e valores, na **mesma transação**. A migration `20261202000200_pagamentos_multiplas_formas.js` cria a tabela, converte pagamentos antigos em uma parcela e substitui funções SQL específicas de recebimentos/histórico/canceladas.
+- `Vendas Consolidadas` e `Faturamento por Período` contam **uma única venda** por comanda, independentemente da quantidade de formas utilizadas.
+- `Recebimentos por Forma de Pagamento` soma **os valores individuais** em cada método, sem duplicar o valor total. Histórico de Comandas mantém nove colunas e identifica os métodos combinados; o modal apresenta o valor de cada forma.
+- O cancelamento de uma comanda fechada continua exigindo que a devolução integral já tenha sido efetuada **fora do sistema** antes do registro. O sistema não estorna Pix ou cartões automaticamente.
+- O frontend usa `SweetAlert2` já existente, em vez de `window.confirm` para estorno de itens, desativação de mesa, cancelamento e fechamento, preservando `react-hot-toast` para feedback não bloqueante.
+
+**Homologação necessária:** pagamento só em dinheiro, só Pix, combinado, método repetido, valor inválido, soma divergente, tentativa de duplo fechamento, reenvio idempotente, consulta pós-fechamento, cancelamento e relatório financeiro por método. Testes automatizados usam valores fictícios no PostgreSQL 16 do CI.
