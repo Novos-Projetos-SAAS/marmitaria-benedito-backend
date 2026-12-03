@@ -10,7 +10,7 @@ const totalSQL = connection.raw(
   'WHERE ci.comanda_id = c.id AND ci.removido_em IS NULL), 0) AS total'
 );
 
-async function localizarComanda(db, id, bloquear = false) {
+export async function localizarComanda(db, id, bloquear = false) {
   const consulta = db('comandas').where({ id });
   if (bloquear) consulta.forUpdate();
   const comanda = await consulta.first();
@@ -34,7 +34,7 @@ async function totalAtivo(db, comandaId) {
   };
 }
 
-async function executarComIdempotencia(req, res, next, executar, sucesso = 200) {
+export async function executarComIdempotencia(req, res, next, executar, sucesso = 200) {
   try {
     const chave = chaveRequisicao(req.get('Idempotency-Key'));
     const assinatura = assinaturaRequisicao(
@@ -71,6 +71,9 @@ async function executarComIdempotencia(req, res, next, executar, sucesso = 200) 
     if (error.code === '23505' && error.constraint === 'comandas_mesa_aberta_unica') {
       return next(new ErroComanda('Esta mesa já possui uma comanda aberta.', 409));
     }
+    if (error.code === '23505' && error.constraint === 'comandas_numero_papel_aberta_unico') {
+      return next(new ErroComanda('Esta numeração já está em uso em outra comanda aberta.', 409));
+    }
     if (error.code === '23505' && error.constraint === 'mesas_nome_unico') {
       return next(new ErroComanda('Já existe uma mesa com esta identificação.', 409));
     }
@@ -81,7 +84,7 @@ async function executarComIdempotencia(req, res, next, executar, sucesso = 200) 
 export async function listarComandas(req, res, next) {
   try {
     const status = req.query.status;
-    if (status && !['aberta', 'fechada'].includes(status)) {
+    if (status && !['aberta', 'fechada', 'cancelada'].includes(status)) {
       throw new ErroComanda('Status inválido.');
     }
 
@@ -89,7 +92,7 @@ export async function listarComandas(req, res, next) {
       .leftJoin('mesas as m', 'm.id', 'c.mesa_id')
       .leftJoin('comanda_pagamentos as pg', 'pg.comanda_id', 'c.id')
       .select(
-        'c.id', 'c.nome_cliente', 'c.referencia', 'c.status',
+        'c.id', 'c.nome_cliente', 'c.referencia', 'c.numero_papel', 'c.status',
         'c.mesa_id', 'm.nome as mesa_nome',
         'c.criado_em', 'c.fechado_em', 'pg.valor as valor_pago'
       )
@@ -110,7 +113,7 @@ export async function detalharComanda(req, res, next) {
   try {
     const id = idPositivo(req.params.id);
     const comanda = await localizarComanda(connection, id);
-    const [itens, pagamento, total, mesa] = await Promise.all([
+    const [itens, pagamento, total, mesa, estorno] = await Promise.all([
       connection('comanda_itens')
         .where({ comanda_id: id })
         .whereNull('removido_em')
@@ -123,12 +126,14 @@ export async function detalharComanda(req, res, next) {
       totalAtivo(connection, id),
       comanda.mesa_id
         ? connection('mesas').where('id', comanda.mesa_id).first('nome')
-        : Promise.resolve(null)
+        : Promise.resolve(null),
+      connection('comanda_estornos')
+        .where({ comanda_id: id }).first('valor', 'registrado_em')
     ]);
 
     return res.json({
       status: 'success',
-      data: { ...comanda, mesa_nome: mesa?.nome || null, total: total.total, itens, pagamento: pagamento || null }
+      data: { ...comanda, mesa_nome: mesa?.nome || null, total: total.total, itens, pagamento: pagamento || null, estorno: estorno || null }
     });
   } catch (error) {
     return next(error);
@@ -138,6 +143,7 @@ export async function detalharComanda(req, res, next) {
 export function abrirComanda(req, res, next) {
   return executarComIdempotencia(req, res, next, async (trx) => {
     const nome_cliente = textoCurto(req.body?.nome_cliente, 'Nome do cliente', 100);
+    const numero_papel = textoCurto(req.body?.numero_papel, 'Número da comanda de papel', 30);
     const referenciaInformada = textoCurto(req.body?.referencia, 'Referência', 80);
     const mesaIdBruto = req.body?.mesa_id;
     const mesa_id = mesaIdBruto === undefined || mesaIdBruto === null || mesaIdBruto === ''
@@ -160,8 +166,8 @@ export function abrirComanda(req, res, next) {
     }
 
     const [comanda] = await trx('comandas')
-      .insert({ nome_cliente, referencia, mesa_id, aberta_por: req.usuario.id })
-      .returning(['id', 'nome_cliente', 'referencia', 'mesa_id', 'status', 'criado_em']);
+      .insert({ nome_cliente, referencia, numero_papel, mesa_id, aberta_por: req.usuario.id })
+      .returning(['id', 'nome_cliente', 'referencia', 'numero_papel', 'mesa_id', 'status', 'criado_em']);
     return comanda;
   }, 201);
 }
