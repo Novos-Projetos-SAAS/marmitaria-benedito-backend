@@ -225,22 +225,85 @@ try {
   const mesasComEstorno = await chamada('GET', '/comandas/mesas');
   assert.equal(Number(mesasComEstorno.body.data.find((m) => m.id === mesaId).total), 25);
 
-  const metodo = await db('metodos_pagamento').where({ ativo: true }).first('id');
+  const metodos = await db('metodos_pagamento').where({ ativo: true }).orderBy('id').limit(2);
+  assert.equal(metodos.length, 2);
+  const metodo = metodos[0];
+  const segundoMetodo = metodos[1];
+  const pagamentosDivididos = [
+    { metodo_pagamento_id: metodo.id, valor: '10.00' },
+    { metodo_pagamento_id: segundoMetodo.id, valor: '15.00' }
+  ];
+
+  const somaIncorreta = await chamada('POST', '/comandas/' + id + '/fechar', {
+    pagamentos: [{ metodo_pagamento_id: metodo.id, valor: '24.99' }]
+  }, randomUUID());
+  assert.equal(somaIncorreta.status, 400);
+  const metodosDuplicados = await chamada('POST', '/comandas/' + id + '/fechar', {
+    pagamentos: [
+      { metodo_pagamento_id: metodo.id, valor: '10.00' },
+      { metodo_pagamento_id: metodo.id, valor: '15.00' }
+    ]
+  }, randomUUID());
+  assert.equal(metodosDuplicados.status, 400);
+  const valorZero = await chamada('POST', '/comandas/' + id + '/fechar', {
+    pagamentos: [{ metodo_pagamento_id: metodo.id, valor: '0' }]
+  }, randomUUID());
+  assert.equal(valorZero.status, 400);
+  const semMetodo = await chamada('POST', '/comandas/' + id + '/fechar', {
+    pagamentos: [{ metodo_pagamento_id: 999999, valor: '25.00' }]
+  }, randomUUID());
+  assert.equal(semMetodo.status, 409);
+  const aindaAberta = await chamada('GET', '/comandas/' + id);
+  assert.equal(aindaAberta.body.data.status, 'aberta');
   const chaveFechamento = randomUUID();
   const baixa = await chamada('POST', '/comandas/' + id + '/fechar', {
-    metodo_pagamento_id: metodo.id
+    pagamentos: pagamentosDivididos
   }, chaveFechamento);
   assert.equal(baixa.status, 200, JSON.stringify(baixa.body));
   assert.equal(Number(baixa.body.data.total), 25);
+  assert.equal(baixa.body.data.pagamento.formas.length, 2);
+  assert.equal(baixa.body.data.pagamento.formas.reduce((sum, p) => sum + Number(p.valor), 0), 25);
+  const detalheParcelado = await chamada('GET', '/comandas/' + id);
+  assert.equal(detalheParcelado.body.data.pagamento.formas.length, 2);
+  const lancamentos = await db('comanda_pagamento_formas as f')
+    .join('comanda_pagamentos as pg', 'pg.id', 'f.pagamento_id')
+    .where('pg.comanda_id', id)
+    .orderBy('f.id')
+    .select('f.valor', 'f.metodo_pagamento_id');
+  assert.deepEqual(lancamentos.map(x => Number(x.valor)), [10, 15]);
+  const financeiro = await db('vw_benedito_movimentacao_vendas')
+    .where({ origem: 'Comandas', operacao_id: id })
+    .select('valor_operacao');
+  assert.equal(financeiro.length, 1);
+  assert.equal(Number(financeiro[0].valor_operacao), 25);
 
   const replayBaixa = await chamada('POST', '/comandas/' + id + '/fechar', {
-    metodo_pagamento_id: metodo.id
+    pagamentos: pagamentosDivididos
   }, chaveFechamento);
   assert.equal(replayBaixa.status, 200);
   assert.equal(replayBaixa.body.data.pagamento.id, baixa.body.data.pagamento.id);
+  const countFormas = await db('comanda_pagamento_formas as f')
+    .join('comanda_pagamentos as pg', 'pg.id', 'f.pagamento_id')
+    .where('pg.comanda_id', id).count('* as total').first();
+  assert.equal(Number(countFormas.total), 2);
+  const relatoriosCatalogo = await chamada('GET', '/relatorios');
+  assert.equal(relatoriosCatalogo.status, 200);
+  const relPag = relatoriosCatalogo.body.data.find(x =>
+    x.funcao_db === 'fn_rel_recebimentos_forma_pagamento');
+  assert.ok(relPag);
+  const dia = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(new Date());
+  const reportSplit = await chamada('POST', '/relatorios/' + relPag.id + '/gerar', {
+    data_inicio: dia, data_fim: dia, origem: 'Comandas'
+  });
+  assert.equal(reportSplit.status, 200, JSON.stringify(reportSplit.body));
+  const valoresPorMetodo = reportSplit.body.data.dados.filter(x => x.atendimento === 'Mesa');
+  assert.equal(valoresPorMetodo.length, 2);
+  assert.deepEqual(valoresPorMetodo.map(x => Number(x.valor_operacoes)).sort((a,b) => a-b), [10, 15]);
 
   const fecharDeNovo = await chamada('POST', '/comandas/' + id + '/fechar', {
-    metodo_pagamento_id: metodo.id
+    pagamentos: pagamentosDivididos
   }, randomUUID());
   assert.equal(fecharDeNovo.status, 409);
 
@@ -283,6 +346,23 @@ try {
   assert.equal(detalheCancelada.body.data.status, 'cancelada');
   assert.equal(Number(detalheCancelada.body.data.pagamento.valor), 25);
   assert.equal(Number(detalheCancelada.body.data.estorno.valor), 25);
+  assert.equal(detalheCancelada.body.data.pagamento.formas.length, 2);
+  const depoisCancelamento = await chamada('POST', '/relatorios/' + relPag.id + '/gerar', {
+    data_inicio: dia, data_fim: dia, origem: 'Comandas'
+  });
+  assert.equal(depoisCancelamento.status, 200);
+  assert.equal(depoisCancelamento.body.data.dados.filter(x => x.atendimento === 'Mesa').length, 0);
+
+  // O formato antigo permanece aceito para comanda paga em uma forma.
+  const simples = await chamada('POST', '/comandas/' + balcao1.body.data.id + '/itens/produto', {
+    produto_id: produto.id, quantidade: 1
+  }, randomUUID());
+  assert.equal(simples.status, 201);
+  const fechamentoLegado = await chamada('POST', '/comandas/' + balcao1.body.data.id + '/fechar', {
+    metodo_pagamento_id: metodo.id
+  }, randomUUID());
+  assert.equal(fechamentoLegado.status, 200);
+  assert.equal(fechamentoLegado.body.data.pagamento.formas.length, 1);
   assert.equal((await chamada('GET', '/comandas?status=cancelada')).body.data.some(c => c.id === id), true);
 
   const catalogo = await chamada('GET', '/relatorios');
