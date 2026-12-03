@@ -88,6 +88,28 @@ export async function listarComandas(req, res, next) {
       throw new ErroComanda('Status inválido.');
     }
 
+    const numeroPagina = req.query.page ?? '1';
+    const tamanhoPagina = req.query.per_page ?? '20';
+    const paginaSolicitada = String(numeroPagina);
+    const itensSolicitados = String(tamanhoPagina);
+    if (!/^[1-9]\d*$/.test(paginaSolicitada) ||
+        !Number.isSafeInteger(Number(paginaSolicitada))) {
+      throw new ErroComanda('Página inválida.');
+    }
+    if (!['20', '50', '100'].includes(itensSolicitados)) {
+      throw new ErroComanda('Quantidade por página inválida. Use 20, 50 ou 100.');
+    }
+
+    const porPagina = Number(itensSolicitados);
+    const totalConsulta = connection('comandas as c');
+    if (status) totalConsulta.where('c.status', status);
+    const { total: contagem } = await totalConsulta.count('c.id as total').first();
+    const total = Number(contagem);
+    const totalPaginas = Math.max(1, Math.ceil(total / porPagina));
+    // Se a última comanda da página foi fechada/cancelada, voltar à última
+    // página ainda disponível sem deixar a tela permanentemente vazia.
+    const pagina = Math.min(Number(paginaSolicitada), totalPaginas);
+
     const consulta = connection('comandas as c')
       .leftJoin('mesas as m', 'm.id', 'c.mesa_id')
       .leftJoin('comanda_pagamentos as pg', 'pg.comanda_id', 'c.id')
@@ -98,12 +120,22 @@ export async function listarComandas(req, res, next) {
       )
       .select(totalSQL)
       .orderBy('c.id', 'desc')
-      .limit(100);
+      .limit(porPagina)
+      .offset((pagina - 1) * porPagina);
 
     if (status) consulta.where('c.status', status);
 
     const comandas = await consulta;
-    return res.json({ status: 'success', data: comandas });
+    return res.json({
+      status: 'success',
+      data: comandas,
+      pagination: {
+        page: pagina,
+        per_page: porPagina,
+        total,
+        total_pages: totalPaginas
+      }
+    });
   } catch (error) {
     return next(error);
   }
