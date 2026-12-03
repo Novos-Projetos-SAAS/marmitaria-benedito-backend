@@ -104,7 +104,9 @@ export async function up(knex) {
       ORDER BY c.cancelada_em DESC, c.id DESC;
     $$
   `);
-  await knex('catalogo_relatorios').insert({
+  const existente = await knex('catalogo_relatorios')
+    .where({ funcao_db: 'fn_rel_comandas_canceladas' }).first('id');
+  if (!existente) await knex('catalogo_relatorios').insert({
     nome: 'Comandas Canceladas',
     descricao: 'Comandas canceladas, motivos, pagamentos originais e valores devolvidos registrados. Não integra o faturamento de vendas.',
     funcao_db: 'fn_rel_comandas_canceladas',
@@ -124,7 +126,7 @@ export async function up(knex) {
       { chave: 'motivo', label: 'Motivo' },
       { chave: 'cancelada_por', label: 'Cancelada por' }
     ])
-  }).onConflict('funcao_db').ignore();
+  });
 }
 
 export async function down() {
