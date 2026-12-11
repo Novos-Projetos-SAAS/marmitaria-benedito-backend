@@ -10,7 +10,12 @@
     "test": "node --test scripts/*.test.mjs",
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
-    "setup:local": "node scripts/setup-local.mjs"
+    "setup:local": "node scripts/setup-local.mjs",
+    "db:migrate": "node scripts/db-deploy.mjs migrate",
+    "db:migrate:status": "node scripts/db-deploy.mjs migrate-status",
+    "db:seed": "node scripts/db-deploy.mjs seed",
+    "db:seed:status": "node scripts/db-deploy.mjs seed-status",
+    "db:deploy": "node scripts/db-deploy.mjs deploy"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
