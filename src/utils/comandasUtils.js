@@ -57,3 +57,24 @@ export function assinaturaRequisicao(method, path, body, usuarioId) {
     .update(JSON.stringify([method, path, body, usuarioId]))
     .digest('hex');
 }
+
+/** Peso em kg com até três casas decimais, sem aritmética monetária em floats. */
+export function pesoEmGramas(valor) {
+  const texto = String(valor ?? '').replace(',', '.');
+  if (!/^\d{1,3}(\.\d{1,3})?$/.test(texto)) throw new ErroComanda('Peso inválido. Informe até três casas decimais.');
+  const [inteiro, fracao = ''] = texto.split('.');
+  const gramas = Number(inteiro) * 1000 + Number(fracao.padEnd(3, '0'));
+  if (gramas <= 0 || gramas > 100000) throw new ErroComanda('Peso deve ser maior que zero e até 100 kg.');
+  return gramas;
+}
+
+export function totalPesoCentavos(gramas, centavosKg) {
+  if (!Number.isSafeInteger(gramas) || !Number.isSafeInteger(centavosKg) ||
+      gramas <= 0 || centavosKg <= 0) throw new ErroComanda('Peso ou preço inválido.');
+  // Meio centavo é arredondado para cima, conforme preço exposto ao cliente.
+  const total = Math.round(gramas * centavosKg / 1000);
+  if (!Number.isSafeInteger(total) || total <= 0 || total > 999999999) {
+    throw new ErroComanda('Total do peso fora do limite permitido.');
+  }
+  return total;
+}
