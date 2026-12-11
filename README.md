@@ -1,8 +1,12 @@
-# Saas-Marmitaria
+# Castro Pires — Marmitaria e Lanchonete
+
+Use banco e credenciais exclusivos. Para [homologação local](docs/HOMOLOGACAO_LOCAL.md), o banco é `marmitaria_castro_pires_dev`. O primeiro provisionamento termina com a loja fechada e os tamanhos de exemplo inativos. Revise preços e disponibilidade no painel antes de abrir a loja. Execuções posteriores preservam essas escolhas.
+
+O cadastro público só exibe os contatos quando o nome fantasia contém “Castro Pires”. Confira também o telefone com DDD, o endereço e as origens permitidas. A configuração da empresa no painel continua acessível aos usuários autorizados.
 
 ## Deploy na Render (Neon)
 
-Configure `NODE_ENV=production`, `DATABASE_URL` do banco exclusivo da Marmitaria Benedito, `JWT_SECRET` (pelo menos 32 bytes) e `ALLOWED_ORIGINS` com a origem do frontend. Para um banco novo, configure também `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` (12 caracteres ou mais, até 72 bytes) e opcionalmente `SEED_ADMIN_NAME`.
+Configure `NODE_ENV=production`, `DATABASE_URL` do banco exclusivo da Castro Pires, `JWT_SECRET` (pelo menos 32 bytes) e `ALLOWED_ORIGINS` com a origem do frontend. Para um banco novo, configure também `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` (12 caracteres ou mais, até 72 bytes) e opcionalmente `SEED_ADMIN_NAME`.
 
 - Build: `npm ci`
 - Pre-deploy (quando disponível): `npm run db:deploy`

@@ -4,14 +4,14 @@ import { validateProduction, deployMode, validateBootstrap } from './db-deploy-c
 
 const env = {
   NODE_ENV: 'production',
-  DATABASE_URL: 'postgresql://user:password@example.invalid/marmitaria_benedito?sslmode=require',
+  DATABASE_URL: 'postgresql://user:password@example.invalid/marmitaria_castro_pires?sslmode=require',
   JWT_SECRET: 'x'.repeat(48),
   SEED_ADMIN_EMAIL: 'admin@example.invalid',
   SEED_ADMIN_PASSWORD: 'test-only-password'
 };
 
 test('produção exige URL PostgreSQL e JWT forte', () => {
-  assert.equal(validateProduction(env), 'marmitaria_benedito');
+  assert.equal(validateProduction(env), 'marmitaria_castro_pires');
   for (const invalid of [
     { NODE_ENV: 'development' }, { DATABASE_URL: '' },
     { DATABASE_URL: 'https://example.invalid/db' },

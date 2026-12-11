@@ -2,7 +2,7 @@ import { validateAdmin } from './setup-local-checks.mjs';
 
 export function validateProduction(env) {
   if (env.NODE_ENV !== 'production' || !env.DATABASE_URL) {
-    throw new Error('Defina NODE_ENV=production e DATABASE_URL do banco exclusivo da Marmitaria Benedito.');
+    throw new Error('Defina NODE_ENV=production e DATABASE_URL do banco exclusivo da Castro Pires.');
   }
   let url;
   try { url = new URL(env.DATABASE_URL); }

@@ -1,4 +1,4 @@
-# Benedito — MVP de Comandas
+# Castro Pires — MVP de Comandas
 
 ## Funcionalidades
 - Abertura e consulta de comandas com número próprio.
@@ -8,11 +8,11 @@
 - Autenticação por cookie, RBAC e cabeçalho Idempotency-Key em todas as operações de escrita.
 - Não altera pedidos nem relatórios atuais.
 
-## Instalação no ambiente local do Benedito
+## Instalação no ambiente local da Castro Pires
 1. Faça backup do banco antes de atualizar.
 2. Atualize o código para a branch feat/comandas-mvp (ou integre o PR).
 3. Execute npm ci e npm test no backend.
-4. Se estiver no banco local marmitaria_benedito_dev, sem DATABASE_URL e conforme o setup protegido, execute npm run setup:local.
+4. Se estiver no banco local marmitaria_castro_pires_dev, sem DATABASE_URL e conforme o setup protegido, execute npm run setup:local.
 5. Se usar DATABASE_URL (ex.: banco remoto de desenvolvimento), o setup:local é bloqueado intencionalmente. Após confirmar a string, o nome do banco e o backup, execute apenas npx knex migrate:latest no backend. A migration de comandas insere as novas permissões RBAC para instalações existentes.
 6. Inicie backend e frontend com npm run dev em cada repositório.
 7. Faça login no painel e abra /admin/comandas.

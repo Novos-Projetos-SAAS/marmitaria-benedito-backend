@@ -7,7 +7,7 @@ const env = {
   NODE_ENV: 'development',
   DB_HOST: '127.0.0.1',
   DB_PORT: '5432',
-  DB_NAME: 'marmitaria_benedito_dev',
+  DB_NAME: 'marmitaria_castro_pires_dev',
   DB_USER: 'local_test',
   DB_PASSWORD: 'test-only',
   JWT_SECRET: 'x'.repeat(48),

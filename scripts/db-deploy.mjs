@@ -4,7 +4,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import knex from 'knex';
 import configuration from '../knexfile.js';
-import { authorizeInitialSeeds } from '../src/database/seedGuard.js';
+import { authorizeInitialSeeds, finishInitialSeeds } from '../src/database/seedGuard.js';
+import { nomeAdministrador } from '../src/config/marca.js';
 import { checksum, pendingSeeds } from './setup-local-checks.mjs';
 import { validateProduction, deployMode, validateBootstrap } from './db-deploy-checks.mjs';
 
@@ -50,6 +51,7 @@ async function applySeeds(db, seeds) {
     const pending = pendingSeeds(seeds, applied);
     if (!applied.length) {
       validateBootstrap(process.env, await firstPopulatedTable(trx));
+      process.env.SEED_ADMIN_NAME = nomeAdministrador(process.env.SEED_ADMIN_NAME);
       authorizeInitialSeeds(trx);
     }
     for (const item of pending) {
@@ -58,6 +60,7 @@ async function applySeeds(db, seeds) {
       await module.seed(trx);
       await trx(ledger).insert({ nome: item.name, checksum: item.checksum });
     }
+    if (!applied.length) await finishInitialSeeds(trx);
     console.log('Seeds pendentes aplicadas: ' + pending.length + '.');
   });
 }

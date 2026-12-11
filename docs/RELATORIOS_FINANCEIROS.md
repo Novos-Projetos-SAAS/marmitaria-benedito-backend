@@ -1,4 +1,4 @@
-# Benedito — Relatórios integrados
+# Castro Pires — Relatórios integrados
 
 ## Entregas
 
@@ -31,7 +31,7 @@ Os dois relatórios consolidados usam o método informado no pedido ou registrad
 
 ## Homologação em desenvolvimento
 
-1. Faça backup e confirme que o banco de desenvolvimento pertence ao Benedito.
+1. Faça backup e confirme que o banco de desenvolvimento pertence à Castro Pires.
 2. Atualize frontend e backend para `feat/relatorios-consolidados`.
 3. No backend execute `npm ci` e `npm test`; depois de revisar as migrations pendentes, execute **somente** `npx knex migrate:latest`. Não rode seeds antigos ou comandos de rollback.
 4. Inicie backend e frontend. Acesse `/admin/relatorios` com usuário autorizado.

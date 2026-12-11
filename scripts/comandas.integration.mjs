@@ -10,7 +10,7 @@ import jwt from 'jsonwebtoken';
 if (
   process.env.CI_DB_TEST !== 'true' ||
   process.env.NODE_ENV !== 'development' ||
-  process.env.DB_NAME !== 'marmitaria_benedito_dev' ||
+  process.env.DB_NAME !== 'marmitaria_castro_pires_dev' ||
   process.env.DB_HOST !== '127.0.0.1' ||
   process.env.DATABASE_URL
 ) {

@@ -4,7 +4,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import knex from 'knex';
 import configuration from '../knexfile.js';
-import { authorizeInitialSeeds } from '../src/database/seedGuard.js';
+import { authorizeInitialSeeds, finishInitialSeeds } from '../src/database/seedGuard.js';
+import { nomeAdministrador } from '../src/config/marca.js';
 import { databaseName, validateEnvironment, validateAdmin, checksum, pendingSeeds } from './setup-local-checks.mjs';
 
 const seedDir = fileURLToPath(new URL('../src/database/seeds/', import.meta.url));
@@ -37,7 +38,7 @@ async function run() {
   const db = knex(configuration.development);
   try {
     const result = await db.raw('SELECT current_database() AS name');
-    if (result.rows[0]?.name !== databaseName) throw new Error('Banco conectado não corresponde ao Benedito.');
+    if (result.rows[0]?.name !== databaseName) throw new Error('Banco conectado não corresponde à Castro Pires.');
     if (!(await db.schema.hasTable(ledger))) {
       validateAdmin(process.env);
       await db.transaction(assertEmptyLegacyTables);
@@ -51,6 +52,7 @@ async function run() {
       if (!applied.length) {
         validateAdmin(process.env);
         await assertEmptyLegacyTables(trx);
+        process.env.SEED_ADMIN_NAME = nomeAdministrador(process.env.SEED_ADMIN_NAME);
         authorizeInitialSeeds(trx);
       }
       for (const item of pending) {
@@ -59,6 +61,7 @@ async function run() {
         await module.seed(trx);
         await trx(ledger).insert({ nome: item.name, checksum: item.checksum });
       }
+      if (!applied.length) await finishInitialSeeds(trx);
       console.log('Seeds pendentes aplicadas: ' + pending.length + '.');
     });
   } finally {

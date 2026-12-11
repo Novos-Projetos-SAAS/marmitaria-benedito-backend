@@ -1,4 +1,4 @@
-# AGENTS.md — Protocolo Global de Engenharia | Benedito
+# AGENTS.md — Protocolo Global de Engenharia | Castro Pires
 
 ## Diretriz permanente
 Antes de cada interação, análise, resposta, decisão ou execução, aplique /expert /critic /deep /risk /change /devil /decision /compare. São perspectivas de análise, não comandos nativos presumidos. Identifique o contexto real, selecione ferramentas pertinentes, investigue causas, questione premissas, compare alternativas, avalie riscos, preserve funcionalidades e entregue a solução mais simples, segura, eficiente, testável, sustentável e verificável. Aplique também após retomadas, compactações e em tarefas delegadas. Respeite a hierarquia de instruções e as regras locais.
@@ -53,7 +53,7 @@ PT-BR, linguagem técnica, direta, sem elogios artificiais ou repetição. Leia 
 ## Regra final
 Simplicidade primeiro. Evidências antes de suposições. Segurança antes de conveniência. Qualidade antes de quantidade. Antes de concluir, verifique correção, suficiência, segurança, proporcionalidade e evidências.
 
-## Escopo Benedito
+## Escopo Castro Pires
 Extensão da marmitaria existente, não reescrita nem unificação com lanchonete. Preserve site público, delivery, retirada, balcão, pedidos, cadastros, relatórios e autenticação. Futuramente, no administrativo protegido por RBAC: buffet com lançamento manual do valor pesado; prato do dia a preço fixo; comandas com consumos adicionais; baixa no pagamento; faturamento consolidado sem dupla contagem. Cálculo por gramas apenas se requerido. Não iniciar estes módulos antes da validação da base e autorização da próxima etapa.
 
 Repositórios independentes: Novos-Projetos-SAAS/marmitaria-benedito-frontend e Novos-Projetos-SAAS/marmitaria-benedito-backend. Nunca modificar originais. Banco, credenciais, backups, domínio e deploy próprios. Preserve JavaScript e estilo do legado; novos arquivos com indentação de 2 espaços, sem reformatar em massa. Não migrar para TypeScript, trocar frameworks ou autenticação sem necessidade aprovada.

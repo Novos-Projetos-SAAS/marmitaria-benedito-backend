@@ -9,7 +9,7 @@ if (
   process.env.CI_DB_TEST !== 'true' ||
   process.env.NODE_ENV !== 'development' ||
   process.env.DB_HOST !== '127.0.0.1' ||
-  process.env.DB_NAME !== 'marmitaria_benedito_dev' ||
+  process.env.DB_NAME !== 'marmitaria_castro_pires_dev' ||
   process.env.DATABASE_URL
 ) {
   throw new Error('Teste de relatórios exige o PostgreSQL descartável do CI.');

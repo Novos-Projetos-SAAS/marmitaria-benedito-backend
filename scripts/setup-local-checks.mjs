@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-export const databaseName = 'marmitaria_benedito_dev';
+export const databaseName = 'marmitaria_castro_pires_dev';
 
 export function validateEnvironment(env) {
   if (
@@ -12,7 +12,7 @@ export function validateEnvironment(env) {
     !env.DB_USER ||
     !env.DB_PASSWORD
   ) {
-    throw new Error('Setup permitido apenas no banco local marmitaria_benedito_dev (porta 5432), com NODE_ENV=development, DB_USER/DB_PASSWORD e sem DATABASE_URL.');
+    throw new Error('Setup permitido apenas no banco local marmitaria_castro_pires_dev (porta 5432), com NODE_ENV=development, DB_USER/DB_PASSWORD e sem DATABASE_URL.');
   }
   if (!env.JWT_SECRET || Buffer.byteLength(env.JWT_SECRET, 'utf8') < 32) {
     throw new Error('Defina JWT_SECRET com pelo menos 32 bytes aleatórios.');

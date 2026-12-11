@@ -1,4 +1,4 @@
-name: Testes Benedito Backend
+name: Testes Castro Pires Backend
 on:
   pull_request:
     branches: [main, feat/comandas-mvp, feat/cartoes-mesas-visual]
@@ -11,7 +11,7 @@ jobs:
       postgres:
         image: postgres:16
         env:
-          POSTGRES_DB: marmitaria_benedito_dev
+          POSTGRES_DB: marmitaria_castro_pires_dev
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
         ports:
@@ -25,7 +25,7 @@ jobs:
       NODE_ENV: development
       DB_HOST: 127.0.0.1
       DB_PORT: '5432'
-      DB_NAME: marmitaria_benedito_dev
+      DB_NAME: marmitaria_castro_pires_dev
       DB_USER: postgres
       DB_PASSWORD: postgres
       JWT_SECRET: ci-only-random-independent-key-32-bytes-minimum

@@ -1,4 +1,5 @@
 import connection from "../database/connection.js";
+import { empresaPublica } from '../config/marca.js';
 import { isValidCPF, isValidCNPJ } from "../utils/validators.js";
 
 export const buscarDadosEmpresa = async (req, res, next) => {
@@ -35,7 +36,7 @@ export const buscarDadosEmpresaPublicos = async (req, res, next) => {
 
         return res.status(200).json({
             status: 'success',
-            data: empresa || null
+            data: empresaPublica(empresa)
         });
     } catch (error) {
         next(error);

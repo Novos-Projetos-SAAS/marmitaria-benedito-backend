@@ -1,12 +1,13 @@
 import swaggerJSDoc from 'swagger-jsdoc';
+import { nomeLoja } from './marca.js';
 
 const options = {
     definition: {
         openapi: '3.0.0',
         info: {
-            title: 'SaaS Marmitaria - Documentação API',
+            title: nomeLoja + ' | API',
             version: '1.0.0',
-            description: 'Documentação das rotas do sistema de gestão de marmitarias',
+            description: 'Gestão da marmitaria e lanchonete ' + nomeLoja,
         },
         servers: [
             {
