@@ -299,6 +299,9 @@ export async function listarMesas(req, res, next) {
         'm.id', 'm.nome', 'm.descricao', 'm.capacidade',
         'c.id as comanda_aberta_id'
       )
+      // Reutiliza o mesmo cálculo da listagem de comandas:
+      // inclui apenas itens ativos, sem chamada adicional por mesa.
+      .select(totalSQL)
       .orderByRaw("LOWER(m.nome) ASC")
       .orderBy('m.id', 'asc');
 
